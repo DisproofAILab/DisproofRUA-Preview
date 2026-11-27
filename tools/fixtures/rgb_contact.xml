@@ -1,0 +1,65 @@
+<mujoco model="independent RGB contact fixture">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep=".002" integrator="implicitfast"/>
+  <visual>
+    <global offwidth="640" offheight="480"/>
+    <headlight ambient=".45 .45 .45" diffuse=".6 .6 .6" specular="0 0 0"/>
+  </visual>
+  <default>
+    <joint damping="1" armature=".003"/>
+    <geom friction="1.2 .01 .001" condim="4"/>
+  </default>
+  <asset>
+    <texture name="worktop" type="2d" builtin="checker" rgb1=".27 .27 .27" rgb2=".38 .38 .38"
+             width="128" height="128"/>
+    <material name="worktop" texture="worktop" texrepeat="10 10" specular="0"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 1.2" dir="0 0 -1" castshadow="false"/>
+    <geom name="table" type="box" pos="0 0 -.02" size=".36 .32 .02" material="worktop"/>
+    <camera name="front" pos=".05 -.52 .39" xyaxes="1 0 0 0 .56 .83" fovy="49"/>
+    <camera name="left" pos="-.43 -.21 .39" xyaxes=".48 -.88 0 .55 .30 .78" fovy="49"/>
+    <camera name="right" pos=".48 -.17 .41" xyaxes=".4 .9165 0 -.58 .25 .78" fovy="49"/>
+    <body name="lens_cover" mocap="true" pos="0 0 -2">
+      <geom type="box" size=".15 .15 .002" contype="0" conaffinity="0" rgba=".05 .05 .05 1"/>
+    </body>
+    <body name="second_lens_cover" mocap="true" pos="0 0 -2">
+      <geom type="box" size=".15 .15 .002" contype="0" conaffinity="0" rgba=".05 .05 .05 1"/>
+    </body>
+    <body name="slide_x">
+      <inertial pos="0 0 0" mass=".16" diaginertia=".001 .001 .001"/>
+      <joint name="slide_x" type="slide" axis="1 0 0" range="-.28 .28"/>
+      <body name="slide_y">
+        <inertial pos="0 0 0" mass=".16" diaginertia=".001 .001 .001"/>
+        <joint name="slide_y" type="slide" axis="0 1 0" range="-.25 .25"/>
+        <body name="palm" pos="0 0 .072">
+          <joint name="slide_z" type="slide" axis="0 0 1" range="-.055 .25"/>
+          <geom name="palm" type="box" pos="0 0 .035" size=".050 .012 .006" mass=".11" rgba=".17 .22 .27 1"/>
+          <site name="tcp" size=".001" quat="0 1 0 0" rgba="0 0 0 0"/>
+          <body name="jaw_left" pos="-.009 0 0">
+            <joint name="jaw_left" type="slide" axis="-1 0 0" range="0 .034"/>
+            <geom name="jaw_left" type="box" size=".004 .012 .011" mass=".018" rgba=".2 .26 .32 1"/>
+          </body>
+          <body name="jaw_right" pos=".009 0 0">
+            <joint name="jaw_right" type="slide" axis="1 0 0" range="0 .034"/>
+            <geom name="jaw_right" type="box" size=".004 .012 .011" mass=".018" rgba=".2 .26 .32 1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="scored_object" pos=".07 .035 .023">
+      <freejoint/>
+      <geom name="object" type="box" size=".022 .019 .021" mass=".05" rgba=".72 .55 .20 1"/>
+      <geom type="cylinder" pos="-.015 -.013 .0214" size=".0042 .0005" mass=".0002" contype="0" conaffinity="0" rgba=".93 .02 .02 1"/>
+      <geom type="cylinder" pos=".015 -.013 .0214" size=".0042 .0005" mass=".0002" contype="0" conaffinity="0" rgba=".02 .93 .02 1"/>
+      <geom type="cylinder" pos="-.015 .013 .0214" size=".0042 .0005" mass=".0002" contype="0" conaffinity="0" rgba=".02 .02 .93 1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="slide_x" joint="slide_x" kp="1800" kv="55" ctrlrange="-.28 .28" forcerange="-45 45"/>
+    <position name="slide_y" joint="slide_y" kp="1800" kv="55" ctrlrange="-.25 .25" forcerange="-45 45"/>
+    <position name="slide_z" joint="slide_z" kp="2300" kv="55" ctrlrange="-.055 .25" forcerange="-45 45"/>
+    <position name="jaw_left" joint="jaw_left" kp="280" kv="5" ctrlrange="0 .034" forcerange="-8 8"/>
+    <position name="jaw_right" joint="jaw_right" kp="280" kv="5" ctrlrange="0 .034" forcerange="-8 8"/>
+  </actuator>
+</mujoco>

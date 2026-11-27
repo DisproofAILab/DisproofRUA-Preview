@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+.venv-*/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Tooling
+.coverage
+coverage.xml
+.idea/
+.vscode/
+
+# Environment
+.env
+.env.*
+.unicraft/
+
+# OS
+.DS_Store
+
+# Project artifacts
+# The root runs path may be a symlink to an external artifact store.
+/runs
+runs/
+output/
+outputs/
+tmp/
+logs/
+htmlcov/
+.hypothesis/
+/main.pdf
