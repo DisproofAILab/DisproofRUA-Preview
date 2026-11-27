@@ -72,7 +72,8 @@ class Request(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
-        payload = json.dumps({'ready': True, 'model': 'GraspGenX'}).encode()
+        payload = json.dumps({'ready': True, 'model': 'GraspGenX',
+                              'checkpoint_sha256': self.model.weights}).encode()
         self.send_response(200)
         self.send_header('Content-Length', str(len(payload)))
         self.end_headers()

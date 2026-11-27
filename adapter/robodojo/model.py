@@ -39,8 +39,8 @@ class _Trial:
             address.chmod(0o600)
             self.listener.listen(1)
             self.listener.settimeout(.2)
-            token = uuid4().hex
-            case = {"id": token, "benchmark": "robodojo", "instruction": instruction}
+            self.session_id = uuid4().hex
+            case = {"id": self.session_id, "benchmark": "robodojo", "instruction": instruction}
             settings = replace(
                 settings, adapter_path=Path(official.__file__),
                 adapter_config={**hardware, "episode_socket": str(address),
@@ -48,7 +48,8 @@ class _Trial:
                 max_actions=None, max_requests=None, case_timeout_s=None,
                 private_paths=(*settings.private_paths, output_root, address),
             )
-            self.worker = Thread(target=self._run, args=(case, root / "actor", settings, output_root / token),
+            self.worker = Thread(target=self._run,
+                                 args=(case, root / "actor", settings, output_root / self.session_id),
                                  name="unicraft-robodojo", daemon=True)
             self.worker.start()
         except BaseException:
@@ -190,6 +191,8 @@ class Model:
             self.trial.close()
             self.trial = None
 
-    def on_trial_end(self, result=None) -> None:
+    def on_trial_end(self, result=None) -> dict | None:
         # XPolicyLab may supply evaluation metadata here. Never forward it.
+        session_id = self.trial.session_id if self.trial is not None else None
         self.reset()
+        return {"session_id": session_id} if session_id else None
