@@ -104,13 +104,22 @@ def service_profile(config: dict) -> dict:
     return checks
 
 
-def conda_profile(policy_env: str, sim_env: str) -> dict:
+def environment_profile(policy_env: str, sim_env: str) -> dict:
     profiles = {}
     for role, env in (("policy", policy_env), ("sim", sim_env)):
-        selector = "--prefix" if Path(env).is_absolute() else "--name"
-        packages = json.loads(subprocess.check_output(
-            ["conda", "list", selector, env, "--json"], text=True))
-        normalized = sorted((row["name"], row["version"], row["build_string"]) for row in packages)
+        prefix = Path(env)
+        python = prefix / "bin/python"
+        if prefix.is_absolute() and python.is_file() and not (prefix / "conda-meta").is_dir():
+            packages = json.loads(subprocess.check_output(
+                [str(python), "-m", "pip", "list", "--format=json"], text=True))
+            normalized = sorted((row["name"], row["version"]) for row in packages)
+            normalized.append(("python", subprocess.check_output(
+                [str(python), "--version"], text=True).strip()))
+        else:
+            selector = "--prefix" if prefix.is_absolute() else "--name"
+            packages = json.loads(subprocess.check_output(
+                ["conda", "list", selector, env, "--json"], text=True))
+            normalized = sorted((row["name"], row["version"], row["build_string"]) for row in packages)
         if not normalized:
             raise ValueError(f"Empty {role} environment")
         profiles[role] = hashlib.sha256(encoded(normalized)).hexdigest()
@@ -203,7 +212,7 @@ class Pilot:
             "model_access": "codex_login" if settings.get("codex_auth_file") else "api",
             "layouts_sha256": layout_digest(self.robodojo, self.spec),
             "service_weights": service_profile(config),
-            "conda_packages_sha256": conda_profile(policy_env, sim_env),
+            "environment_packages_sha256": environment_profile(policy_env, sim_env),
         }
         fingerprint = hashlib.sha256(encoded(profile)).hexdigest()
         published = PUBLIC / REPLICATES[1 - REPLICATES.index(self.replicate)] / "profile.json"
@@ -289,13 +298,15 @@ class Pilot:
         config = yaml.safe_load((self.policy_dir / "deploy.yml").read_text())
         if service_profile(config) != state["profile"]["service_weights"]:
             raise ValueError("Inference services differ from the frozen profile")
-        if conda_profile(policy_env, sim_env) != state["profile"]["conda_packages_sha256"]:
+        if environment_profile(policy_env, sim_env) != state["profile"]["environment_packages_sha256"]:
             raise ValueError("The policy or simulator environment differs from the frozen profile")
         expected = quotas(self.spec)
         for task in tasks:
             limit = expected[task]
             native = self.native_result(task, state)
             completed = native_count(native, limit)
+            if completed:
+                self.checked_records(task, native)
             if completed == limit:
                 print(f"{task}: already has {limit} native results", flush=True)
                 continue
@@ -306,7 +317,8 @@ class Pilot:
             log = self.work / "logs" / f"{task}.log"
             log.parent.mkdir(parents=True, exist_ok=True)
             audit.mkdir(parents=True, exist_ok=True)
-            env = {**os.environ, "UNICRAFT_ROOT": str(ROOT), "UNICRAFT_ROBODOJO_AUDIT": str(audit),
+            env = {**os.environ, "EVAL_ENV_TYPE": "sim",
+                   "UNICRAFT_ROOT": str(ROOT), "UNICRAFT_ROBODOJO_AUDIT": str(audit),
                    "ROBODOJO_RUN_ID": state["run_id"], "ROBODOJO_FATAL_RESTART_COUNT": "0"}
             cmd = ["bash", "scripts/robodojo.sh", "eval", "--policy-dir", str(self.policy_dir),
                    "--policy-env", policy_env, "--eval-env", sim_env, "--env-cfg", EMBODIMENT,
@@ -328,7 +340,13 @@ class Pilot:
             completed = native_count(native, limit)
             if status or completed != limit:
                 raise RuntimeError(f"Stopped at {task} ({completed}/{limit}, exit {status}). See {log}")
-            print(f"{task}: {completed}/{limit}", flush=True)
+            self.checked_records(task, native)
+            print(f"{task}: {completed}/{limit}, audit verified", flush=True)
+
+    def checked_records(self, task: str, native: Path) -> list[tuple[Path, bytes]]:
+        scores = read_json(native)
+        records = episode_records(self.work, task, self.spec["seed"], scores)
+        return [*records, (Path(task) / "_result.json", public_native(native, scores))]
 
     def status(self) -> None:
         state = self.state
@@ -347,17 +365,14 @@ class Pilot:
         if other.exists() and read_json(other) != state["profile"]:
             raise ValueError("Other replicate has a different profile")
         entries = []
-        native_files = []
         for task, limit in quotas(self.spec).items():
             native = self.native_result(task, state)
             if native_count(native, limit) != limit:
                 raise ValueError(f"{task} has not completed its native quota")
-            scores = read_json(native)
-            entries.extend(episode_records(self.work, task, self.spec["seed"], scores))
-            native_files.append((Path(task) / "_result.json", public_native(native, scores)))
-        if len(entries) != 340 * 3:
+            entries.extend(self.checked_records(task, native))
+        if len(entries) != 340 * 3 + len(quotas(self.spec)):
             raise ValueError("Expected exactly 340 publishable records")
-        for path, data in entries + native_files:
+        for path, data in entries:
             write_once(self.output / path, data)
         write_once(self.output / "profile.json", encoded(state["profile"]))
         verify_replicate(self.output, self.spec)

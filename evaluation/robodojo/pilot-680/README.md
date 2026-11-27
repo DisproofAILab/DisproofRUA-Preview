@@ -11,7 +11,7 @@ distinct layouts.
 
 Use the same UniCraftV2 release commit and the RoboDojo/XPolicyLab revisions in
 [spec.json](spec.json). Install the official RoboDojo simulator and assets,
-an XPolicyLab policy Conda environment, and a separate UniCraft Agent Python.
+an XPolicyLab policy environment, and a separate UniCraft Agent Python.
 The staged policy exposes the same deployment files as an XPolicyLab policy
 package. It delegates simulation, resets, control-step accounting, and scoring
 to the official RoboDojo CLI.
@@ -42,8 +42,9 @@ with string keys `codex`, `curobo`, `sam2`, `da3`, `graspgenx`, and
 release). Do not guess or use moving labels such as `latest`. Model weights
 and simulators are installed separately. The pilot checks actual Codex and
 layout file hashes, public control geometry, service weight checksums and
-DA3 resolution, and the Conda package sets for policy and simulator in addition
-to the version declarations.
+DA3 resolution, and the package sets for policy and simulator in addition
+to the version declarations. For simulation, provide either Conda environments
+or absolute Python virtual-environment directories with pip installed.
 
 Run these commands from the UniCraftV2 checkout. Use `replicate-01` or
 `replicate-02` to reproduce the corresponding evaluation replicate. Keep the
@@ -84,7 +85,8 @@ target count, never with a new run sized to the remaining episodes. Keep
 `WORK` and the original RoboDojo `eval_result` (including any resume manifest)
 backed up before stopping or replacing a host. A policy service error exits
 the local launch rather than allowing the evaluator to silently skip additional
-layouts. Task failures with official scores remain valid results.
+layouts. Task failures with official scores remain valid results. The pilot
+validates the result and audit records for each task variant before advancing.
 
 ## Evaluation records
 

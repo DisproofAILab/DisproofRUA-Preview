@@ -47,9 +47,15 @@ def _hold_position(obs):
 
 
 def eval_one_episode(TASK_ENV, model_client):
+    audit_dir = os.getenv("UNICRAFT_ROBODOJO_AUDIT")
+    if os.getenv("EVAL_ENV_TYPE") == "debug":
+        if audit_dir:
+            raise ValueError("Debug transport cannot write scored rollout records")
+        from adapter.robodojo.xpolicylab.debug import eval_debug_episode
+
+        return eval_debug_episode(TASK_ENV, model_client)
     if TASK_ENV.num_envs != 1:
         raise ValueError("UniCraft RoboDojo runs one environment per policy server")
-    audit_dir = os.getenv("UNICRAFT_ROBODOJO_AUDIT")
     actions_taken = []
 
     def policy_call(**request):

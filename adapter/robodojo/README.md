@@ -12,6 +12,10 @@ and preview them with `check_motion()`.
 
 ## Deployment
 
+This is an eval-only integration for an API-backed Agent. There is no
+UniCraft checkpoint, data conversion, or training entry point. Keep provider
+access instructions separate from the public evaluation files.
+
 - Use an organizer-approved RoboDojo/XPolicyLab revision with
   `extra_info.detailed_instruction` and the public calibrated RGB channels.
   The older revision pinned for the local `binding.py` does not emit this text.
@@ -56,6 +60,13 @@ bash scripts/robodojo.sh client --task "$TASK" --policy-name UniCraft \
 
 The native evaluator requires a supported Isaac Sim host. The callbacks follow the
 [XPolicyLab deployment interface](https://github.com/XPolicyLab/XPolicyLab/blob/main/README.md).
+
+For the XPolicyLab transport check, run the staged `eval.sh` with
+`EVAL_ENV_TYPE=debug` in the benchmark checkout. Repeat with
+`DEBUG_OBS_ENCODED=1` to check encoded RGB. This exercises the upstream client,
+WebSocket server, public observation parser and joint action contract with
+deterministic hold commands. It does not call the model, run Isaac, or create
+scored records. Use the simulator client to verify real policy execution.
 
 Run the reconstruction endpoint in a separate Python 3.11 CUDA environment with
 the [Depth Anything 3 source](https://github.com/ByteDance-Seed/Depth-Anything-3/tree/3d835ec1a5802d64a8b8b15f817a1ab54809bfe4)

@@ -5,13 +5,38 @@ import json
 from types import SimpleNamespace
 from uuid import uuid4
 
+import numpy as np
 import pytest
 
 from adapter.robodojo import deploy
+from adapter.robodojo.xpolicylab.debug import DebugModel
 from tools import robodojo_pilot as pilot
 
 
 COMMAND = {field: [0.0] for field in pilot.CONTROL_FIELDS}
+
+
+def test_xpolicylab_debug_checks_rgb_and_joint_contract(monkeypatch):
+    monkeypatch.setenv("EVAL_ENV_TYPE", "debug")
+    model = DebugModel({"env_cfg_type": "arx_x5", "action_type": "joint"})
+    state = {key: [0.] * (6 if "arm_joint" in key else 1) for key in pilot.CONTROL_FIELDS}
+    state.update({f"{side}_ee_pose": np.ones(7) for side in ("left", "right")})
+    obs = {"state": state, "vision": {"cam_head": {
+        "color": np.zeros((4, 4, 3), dtype=np.uint8), "depth": np.zeros((4, 4)),
+        "intrinsic_matrix": np.diag([10., 10., 1.]), "extrinsics_matrix": np.eye(4)}},
+        "additional_info": {"frequency": 30.}}
+    commands = []
+    env = SimpleNamespace(get_obs=lambda: obs, take_action=commands.append,
+                          is_episode_end=lambda: len(commands) == 2)
+
+    def call(func_name, obs=None):
+        method = getattr(model, "on_trial_end" if func_name == "trial_end" else func_name)
+        return method() if obs is None else method(obs)
+
+    deploy.eval_one_episode(env, SimpleNamespace(call=call))
+    assert len(commands) == 2
+    assert all(command.keys() == pilot.CONTROL_FIELDS for command in commands)
+    assert model.action is None
 
 
 def test_evaluator_records_accepted_agent_and_hold_steps(tmp_path, monkeypatch):
@@ -119,7 +144,7 @@ def test_export_rejects_mismatched_layout_or_count(tmp_path):
 def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
     spec = pilot.read_json(pilot.PUBLIC / "spec.json")
     job = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "local", pilot.REPLICATES[0], spec)
-    state = {"profile": {"code_commit": "same", "service_weights": {}, "conda_packages_sha256": {}},
+    state = {"profile": {"code_commit": "same", "service_weights": {}, "environment_packages_sha256": {}},
              "run_id": "pilot-1", "ckpt": "release", "replicate": job.replicate, "robodojo": str(job.robodojo)}
     pilot.write_once(job.work / "pilot.json", pilot.encoded(state))
     pilot.write_once(job.work / "settings.json", b"settings")
@@ -131,7 +156,7 @@ def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
     monkeypatch.setattr(pilot, "verify_code", lambda _: None)
     monkeypatch.setattr(pilot.Pilot, "validate_sim_config", lambda _: None)
     monkeypatch.setattr(pilot, "service_profile", lambda _: {})
-    monkeypatch.setattr(pilot, "conda_profile", lambda *args: {})
+    monkeypatch.setattr(pilot, "environment_profile", lambda *args: {})
     monkeypatch.setattr(pilot, "git", lambda path, *args: spec[
         "xpolicylab_commit" if path.name == "XPolicyLab" else "robodojo_commit"])
     adapter = pilot.ROOT / "adapter/robodojo"
@@ -141,6 +166,9 @@ def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
     native = job.native_result("push_T", state)
     pilot.write_once(native, pilot.encoded(native_results(2)))
     pilot.write_once(native.parent.parent / "_resume_pilot-1.json", b"{}")
+    checked = []
+    monkeypatch.setattr(pilot.Pilot, "checked_records",
+                        lambda self, task, file: checked.append(pilot.read_json(file)["eval_time"]))
     calls = []
 
     class FakeEval:
@@ -165,6 +193,8 @@ def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
     assert command[command.index("--eval-num") + 1] == "5"
     assert command[command.index("--seed") + 1] == str(spec["seed"])
     assert env["ROBODOJO_RUN_ID"] == "pilot-1"
+    assert env["EVAL_ENV_TYPE"] == "sim"
+    assert checked == [2, 5, 5]
 
 
 def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch):
@@ -174,7 +204,7 @@ def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch
     monkeypatch.setattr(pilot.Pilot, "validate_sim_config", lambda _: None)
     monkeypatch.setattr(pilot, "layout_digest", lambda *args: "same-layouts")
     monkeypatch.setattr(pilot, "service_profile", lambda _: {"weights": ["same"]})
-    monkeypatch.setattr(pilot, "conda_profile", lambda *args: {"policy": "same", "sim": "same"})
+    monkeypatch.setattr(pilot, "environment_profile", lambda *args: {"policy": "same", "sim": "same"})
 
     def revisions(root, *args):
         return {"XPolicyLab": spec["xpolicylab_commit"], "RoboDojo": spec["robodojo_commit"]}.get(root.name, "v2")
