@@ -27,27 +27,37 @@ def prepare_actor_workspace(output: Path, username: str) -> None:
         directory.mkdir(exist_ok=True)
         os.chown(directory, 0, group)
         directory.chmod(0o1770)
-    # copytree preserves the installer's modes, which can deny the Actor access.
-    examples = output / 'examples'
-    os.chown(examples, 0, group)
-    examples.chmod(0o750)
-    for document in examples.glob('*.md'):
-        os.chown(document, 0, group)
-        document.chmod(0o640)
+    # The exported SDK and examples must not inherit the harness's private umask.
+    for directory in (output / 'lib', output / 'examples'):
+        for path in (directory, *directory.rglob('*')):
+            os.chown(path, 0, group)
+            path.chmod(0o750 if path.is_dir() else 0o640)
 
 
 def prepare_actor_home(output: Path, private_home: Path, config: dict, username: str,
                        python: str, private_paths: tuple[Path, ...]) -> Path:
     """Expose only Codex configuration and model metadata, never native setup."""
     identity = actor_identity(username)
-    # Refuse paid dispatch if deployment permissions expose private native data.
+    instructions = output / 'AGENTS.md'
+    os.chown(instructions, 0, identity['group'])
+    instructions.chmod(0o640)
+    # Fail before dispatch if either side of the Actor's file boundary is broken.
     check = ('import os,sys\n'
+             'from pathlib import Path\n'
+             'Path("AGENTS.md").read_text()\n'
+             'sdk = Path("lib").resolve()\n'
+             'sys.path.insert(0, str(sdk))\n'
+             'import unicraft\n'
+             'if not Path(unicraft.__file__).resolve().is_relative_to(sdk):\n'
+             ' raise SystemExit("Actor did not import the exported SDK")\n'
              'for path in sys.argv[1:]:\n'
              ' try: fd=os.open(path,os.O_RDONLY)\n'
              ' except (PermissionError,FileNotFoundError,NotADirectoryError): continue\n'
              ' else: os.close(fd); raise SystemExit("Actor can read private path: "+path)\n')
-    subprocess.run([python, '-c', check, *(str(p) for p in private_paths)],
-                   cwd=output, check=True, capture_output=True, text=True, timeout=15, **identity)
+    access = subprocess.run([python, '-I', '-B', '-c', check, *(str(p) for p in private_paths)],
+                            cwd=output, capture_output=True, text=True, timeout=15, **identity)
+    if access.returncode:
+        raise PermissionError(f'Actor workspace access check failed: {access.stderr.strip()}')
     home = output / '.actor'
     home.mkdir(mode=0o700)
     os.chown(home, identity['user'], identity['group'])

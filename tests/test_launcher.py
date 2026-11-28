@@ -91,11 +91,17 @@ def test_native_prompt_and_rendered_agents_are_separate(tmp_path, case, settings
         session.close()
 
 
-def test_isolated_actor_examples_do_not_inherit_private_install_modes(tmp_path, monkeypatch):
+def test_isolated_actor_public_files_do_not_inherit_private_install_modes(tmp_path, monkeypatch):
     examples = tmp_path / 'examples'
     examples.mkdir(mode=0o700)
     document = examples / 'measure_with_cameras.md'
     document.touch(mode=0o600)
+    lib = tmp_path / 'lib'
+    sdk = lib / 'unicraft'
+    lib.mkdir(mode=0o700)
+    sdk.mkdir(mode=0o700)
+    module = sdk / '__init__.py'
+    module.touch(mode=0o600)
     ownership = {}
     monkeypatch.setattr(isolation, 'actor_identity', lambda _: {'group': 1234})
     monkeypatch.setattr(os, 'chown', lambda path, uid, gid: ownership.update({path: (uid, gid)}))
@@ -105,6 +111,27 @@ def test_isolated_actor_examples_do_not_inherit_private_install_modes(tmp_path, 
     assert ownership[examples] == ownership[document] == (0, 1234)
     assert S_IMODE(examples.stat().st_mode) == 0o750
     assert S_IMODE(document.stat().st_mode) == 0o640
+    assert ownership[lib] == ownership[sdk] == ownership[module] == (0, 1234)
+    assert S_IMODE(lib.stat().st_mode) == S_IMODE(sdk.stat().st_mode) == 0o750
+    assert S_IMODE(module.stat().st_mode) == 0o640
+
+
+def test_isolated_actor_refuses_dispatch_if_public_sdk_cannot_be_read(tmp_path, monkeypatch):
+    instructions = tmp_path / 'AGENTS.md'
+    instructions.touch(mode=0o600)
+    monkeypatch.setattr(isolation, 'actor_identity', lambda _: {'user': 1234, 'group': 1234})
+    monkeypatch.setattr(os, 'chown', lambda *args: None)
+
+    def reject(command, **kwargs):
+        assert kwargs['user'] == kwargs['group'] == 1234
+        assert 'import unicraft' in command[4] and 'Path("AGENTS.md").read_text()' in command[4]
+        return subprocess.CompletedProcess(command, 1, stderr='public SDK inaccessible')
+
+    monkeypatch.setattr(isolation.subprocess, 'run', reject)
+    with pytest.raises(PermissionError, match='Actor workspace access check failed'):
+        isolation.prepare_actor_home(tmp_path, tmp_path, {}, 'actor', 'python', ())
+    assert S_IMODE(instructions.stat().st_mode) == 0o640
+    assert not (tmp_path / '.actor').exists()
 
 
 @pytest.mark.parametrize('calibrated_rgb', [False, True], ids=['rgbd', 'rgb-only'])
