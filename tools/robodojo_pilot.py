@@ -1,4 +1,4 @@
-"""Run and publish the fixed two-replicate RoboDojo pilot through the native CLI."""
+"""Run and verify the two-replicate RoboDojo pilot through the native CLI."""
 from argparse import ArgumentParser
 from collections.abc import Mapping
 from contextlib import suppress
@@ -19,7 +19,6 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "evaluation/robodojo/pilot-680"
 REPLICATES = ("replicate-01", "replicate-02")
 POLICY = "UniCraft"
 EMBODIMENT = "arx_x5"
@@ -40,6 +39,11 @@ MOTION_EVENTS = {"motion_plan", "motion_check", "motion_execution",
 
 def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_spec(path: Path) -> tuple[dict, str]:
+    source = path.read_bytes()
+    return json.loads(source), hashlib.sha256(source).hexdigest()
 
 
 def encoded(value) -> bytes:
@@ -127,7 +131,7 @@ def environment_profile(policy_env: str, sim_env: str) -> dict:
 
 
 def verify_code(release: str) -> None:
-    paths = ("src", "adapter", "tools", "pyproject.toml", str(PUBLIC.relative_to(ROOT) / "spec.json"))
+    paths = ("src", "adapter", "tools", "pyproject.toml")
     if (subprocess.run(["git", "diff", "--quiet", release, "--", *paths], cwd=ROOT).returncode
             or git(ROOT, "ls-files", "--others", "--exclude-standard", "--", *paths)):
         raise ValueError("The policy source differs from the frozen release; results-only commits are allowed")
@@ -139,6 +143,7 @@ class Pilot:
     work: Path
     replicate: str
     spec: dict
+    spec_sha256: str
 
     @property
     def policy_dir(self) -> Path:
@@ -146,13 +151,21 @@ class Pilot:
 
     @property
     def output(self) -> Path:
-        return PUBLIC / self.replicate
+        return self.work / "export" / self.replicate
+
+    def verify_peer_profile(self, output: Path, profile: dict) -> None:
+        peer = next(name for name in REPLICATES if name != self.replicate)
+        path = output.parent / peer / "profile.json"
+        if path.exists() and read_json(path) != profile:
+            raise ValueError("Other replicate has a different profile")
 
     @property
     def state(self) -> dict:
         state = read_json(self.work / "pilot.json")
         if state["replicate"] != self.replicate or state["robodojo"] != str(self.robodojo):
             raise ValueError("Work directory belongs to a different replicate or evaluator checkout")
+        if state["profile"]["spec_sha256"] != self.spec_sha256:
+            raise ValueError("The supplied spec does not match the staged evaluation")
         return state
 
     def result_dir(self, task: str, state: dict) -> Path:
@@ -203,7 +216,7 @@ class Pilot:
             raise ValueError("Use short version and checksum labels only in stack JSON")
         codex_path = Path(settings["codex_path"]).expanduser().resolve(strict=True)
         profile = {
-            "code_commit": release, "spec_sha256": file_hash(PUBLIC / "spec.json"),
+            "code_commit": release, "spec_sha256": self.spec_sha256,
             "stack": stack, "codex_sha256": file_hash(codex_path),
             "control_assets": {key: file_hash(Path(config[key])) for key in ASSETS if key != "curobo_python"},
             "inference": {key: settings.get(key) for key in (
@@ -215,9 +228,7 @@ class Pilot:
             "environment_packages_sha256": environment_profile(policy_env, sim_env),
         }
         fingerprint = hashlib.sha256(encoded(profile)).hexdigest()
-        published = PUBLIC / REPLICATES[1 - REPLICATES.index(self.replicate)] / "profile.json"
-        if published.exists() and read_json(published) != profile:
-            raise ValueError("The other replicate has already published a different profile")
+        self.verify_peer_profile(self.output, profile)
         state_path = self.work / "pilot.json"
         if state_path.exists():
             state = read_json(state_path)
@@ -358,12 +369,11 @@ class Pilot:
                 print(f"{task}: {count}/{limit}")
         print(f"{self.replicate}: {complete}/340 native outcomes")
 
-    def export(self) -> None:
+    def export(self, results_dir: Path | None = None) -> None:
         state = self.state
         verify_code(state["profile"]["code_commit"])
-        other = PUBLIC / REPLICATES[1 - REPLICATES.index(self.replicate)] / "profile.json"
-        if other.exists() and read_json(other) != state["profile"]:
-            raise ValueError("Other replicate has a different profile")
+        output = self.output if results_dir is None else results_dir / self.replicate
+        self.verify_peer_profile(output, state["profile"])
         entries = []
         for task, limit in quotas(self.spec).items():
             native = self.native_result(task, state)
@@ -373,10 +383,10 @@ class Pilot:
         if len(entries) != 340 * 3 + len(quotas(self.spec)):
             raise ValueError("Expected exactly 340 publishable records")
         for path, data in entries:
-            write_once(self.output / path, data)
-        write_once(self.output / "profile.json", encoded(state["profile"]))
-        verify_replicate(self.output, self.spec)
-        print(f"Verified 340 public records in {self.output}; stage only this replicate for Git")
+            write_once(output / path, data)
+        write_once(output / "profile.json", encoded(state["profile"]))
+        verify_replicate(output, self.spec)
+        print(f"Verified 340 exported records in {output}")
 
 
 def stop_process_group(child) -> None:
@@ -520,10 +530,13 @@ def verify_replicate(path: Path, spec: dict) -> dict[tuple[str, int], str]:
     return keys
 
 
-def verify_pair(spec: dict) -> None:
-    left, right = (PUBLIC / replicate for replicate in REPLICATES)
-    if read_json(left / "profile.json") != read_json(right / "profile.json"):
+def verify_pair(results_dir: Path, spec: dict, spec_sha256: str) -> None:
+    left, right = (results_dir / replicate for replicate in REPLICATES)
+    profile = read_json(left / "profile.json")
+    if profile != read_json(right / "profile.json"):
         raise ValueError("Replicates do not use the same profile")
+    if profile["spec_sha256"] != spec_sha256:
+        raise ValueError("The supplied spec does not match the exported evaluation")
     left_records, right_records = verify_replicate(left, spec), verify_replicate(right, spec)
     if left_records.keys() != right_records.keys():
         raise ValueError("Official layout IDs differ between replicates; report the discrepancy")
@@ -534,6 +547,7 @@ def verify_pair(spec: dict) -> None:
 
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--spec", type=Path, required=True, help="Pinned spec.json from the evaluation repository")
     parser.add_argument("--robodojo", type=Path)
     parser.add_argument("--work", type=Path)
     parser.add_argument("--replicate", choices=REPLICATES)
@@ -552,17 +566,19 @@ def main() -> None:
     run.add_argument("--gpu", default="0")
     run.add_argument("--task", action="append", help="One runnable variant; default is all 46")
     commands.add_parser("status")
-    commands.add_parser("export")
-    commands.add_parser("verify-pair")
+    export = commands.add_parser("export")
+    export.add_argument("--results-dir", type=Path, help="Output parent directory (defaults to WORK/export)")
+    pair = commands.add_parser("verify-pair")
+    pair.add_argument("--results-dir", type=Path, required=True, help="Parent directory containing both replicates")
     args = parser.parse_args()
-    spec = read_json(PUBLIC / "spec.json")
     try:
+        spec, spec_sha256 = read_spec(args.spec)
         if args.command == "verify-pair":
-            verify_pair(spec)
+            verify_pair(args.results_dir, spec, spec_sha256)
             return
         if not (args.robodojo and args.work and args.replicate):
             parser.error("--robodojo, --work and --replicate are required")
-        pilot = Pilot(args.robodojo.resolve(), args.work.resolve(), args.replicate, spec)
+        pilot = Pilot(args.robodojo.resolve(), args.work.resolve(), args.replicate, spec, spec_sha256)
         if args.command == "stage":
             pilot.stage(args.deploy, args.stack, args.release, args.policy_env, args.sim_env)
         elif args.command == "run":
@@ -573,7 +589,7 @@ def main() -> None:
         elif args.command == "status":
             pilot.status()
         else:
-            pilot.export()
+            pilot.export(args.results_dir)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")
     except KeyboardInterrupt:

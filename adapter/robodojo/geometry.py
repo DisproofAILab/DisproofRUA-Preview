@@ -7,7 +7,6 @@ does not silently move the TCP sideways to the CAD face's bounding-box centre.
 """
 from __future__ import annotations
 
-from functools import lru_cache
 import hashlib
 from math import cos, isfinite, sin
 from pathlib import Path
@@ -166,10 +165,3 @@ def grasp_point_geometry(urdf_path: str | Path,
         'closed_pad_gap_m': faces[1][0][1] - faces[0][1][1],
         'source_files_sha256': fingerprints,
     }
-
-
-@lru_cache(maxsize=16)
-def grasp_point_offset(urdf_path: str | Path,
-                       finger_joint_names: tuple[str, ...] = ('joint7', 'joint8')) -> float:
-    """Flange +X offset used by public TCP, planning and grasp calibration."""
-    return float(grasp_point_geometry(urdf_path, finger_joint_names)['offset_m'])

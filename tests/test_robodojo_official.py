@@ -1,6 +1,8 @@
 """Official RoboDojo contracts without Isaac, GPU or a model rollout."""
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -91,6 +93,82 @@ def test_measurement_and_budget_follow_official_feedback(urdf):
     assert source.step_limit is None and source.evaluate() is None
 
 
+@pytest.mark.parametrize('action_type', ['ee', 'joint'])
+def test_official_adapter_builds_the_public_dual_x5_model_only_for_joint_control(x5_assets, monkeypatch, action_type):
+    urdf = x5_assets / 'X5A.urdf'
+    model = ET.parse(urdf)
+    model.getroot().extend(ET.fromstring('''<robot>
+      <link name="base"/>
+      <joint name="joint1" type="revolute">
+        <parent link="base"/><child link="link6"/><limit lower="-1" upper="1"/>
+      </joint>
+    </robot>'''))
+    ET.SubElement(model.find("joint[@name='joint8']"), 'mimic', {'joint': 'joint7'})
+    visual = ET.SubElement(model.find("link[@name='link6']"), 'visual')
+    ET.SubElement(ET.SubElement(visual, 'geometry'), 'mesh', {'filename': 'package://x5/meshes/link6.STL'})
+    model.write(urdf)
+    sphere = {'center': [0., 0., 0.], 'radius': .02}
+    urdf.with_name('curobo_tmp.yml').write_text(
+        'robot_cfg:\n  kinematics:\n    collision_spheres:\n      link6: [{center: [0., 0., 0.], radius: .02}]\n'
+        '    self_collision_ignore:\n      base: [link8]\n')
+
+    snapshot = official.public_snapshot(observation(used=0))
+    peer = SimpleNamespace(recv=lambda: {'instruction': INSTRUCTION, 'snapshot': snapshot})
+    monkeypatch.setattr(official, 'Client', lambda *a, **kw: nullcontext(peer))
+    planner_models, closed = [], []
+
+    def planner(python, directory, description, read_state, **kwargs):
+        planner_models.append(description)
+
+        def fk(joints, links):
+            assert set(links) == {'left_link6', 'right_link6'}
+            assert joints == read_state()['joints']
+            assert joints['right_joint7'] == pytest.approx(.0386)
+            return {f'{hand}_link6': snapshot['effectors'][hand][0] for hand in ('left', 'right')}
+
+        return SimpleNamespace(fk=fk, close=lambda: closed.append(directory.is_dir()))
+
+    monkeypatch.setattr(official, 'CuroboPlanner', planner)
+    config = {'action_type': action_type, 'x5_urdf': urdf, 'episode_socket': x5_assets / 'episode.sock',
+              'case': {'instruction': INSTRUCTION}, 'gripper_scale': [-.01, .044], 'gripper_sign': 1}
+    if action_type == 'joint':
+        config.update(curobo_python='unused', x5_mounts=[
+            {'default_root_pos': [0., .2, 0.], 'default_root_rot': [1., 0., 0., 0.]},
+            {'default_root_pos': [0., -.2, 0.], 'default_root_rot': [2**-.5, 0., 0., 2**-.5]},
+        ], x5_robot_config={'arm_joints_name': ['joint1'], 'gripper_joints_name': ['joint7', 'joint8'],
+                            'gripper_move': {'mimic': ['joint8', 1., 0.]}, 'ee_link': 'link6'})
+
+    with official.open_adapter(config) as setup:
+        if action_type == 'ee':
+            assert type(setup.robot.actions) is official.OfficialRobotActions
+            assert not planner_models
+            return
+        assert isinstance(setup.robot.actions, official.PlannedOfficialActions)
+        (description,) = planner_models
+        path = Path(description['path'])
+        merged = ET.parse(path)
+        mesh_path = str((x5_assets / 'meshes/link6.STL').resolve())
+        for hand, y, yaw in [('left', .2, 0.), ('right', -.2, np.pi / 2)]:
+            mount = merged.find(f"joint[@name='{hand}_world']")
+            assert mount.find('parent').get('link') == 'unicraft_world'
+            assert mount.find('child').get('link') == f'{hand}_base'
+            assert list(map(float, mount.find('origin').get('xyz').split())) == pytest.approx([0., y, 0.])
+            assert list(map(float, mount.find('origin').get('rpy').split())) == pytest.approx([0., 0., yaw])
+            assert merged.find(f"joint[@name='{hand}_joint8']/mimic").get('joint') == f'{hand}_joint7'
+            flange = merged.find(f"link[@name='{hand}_link6']")
+            assert [mesh.get('filename') for mesh in flange.iter('mesh')] == [mesh_path, mesh_path]
+            binding = description['tcp_bindings'][hand]
+            assert binding['tcp_body'] == f'{hand}_link6'
+            assert binding['tcp_position'] == pytest.approx([.15007, 0., 0.])
+            assert description['joint_limits'][f'{hand}_joint1'] == [-1., 1.]
+            assert description['finger_positions'][f'{hand}_joint7'] == [0., .044]
+            assert description['collision_spheres'][f'{hand}_link6'] == [sphere]
+            assert (f'{hand}_base', f'{hand}_link8') in description['disabled_collision_pairs']
+        assert all(left.split('_')[0] == right.split('_')[0]
+                   for left, right in description['disabled_collision_pairs'])
+    assert closed == [True] and not path.parent.exists()
+
+
 def test_camera_reconstruction_is_not_used_for_motion(urdf, monkeypatch, tmp_path):
     obs = observation(used=0)
     obs['vision'] = {}
@@ -106,7 +184,7 @@ def test_camera_reconstruction_is_not_used_for_motion(urdf, monkeypatch, tmp_pat
     sent, image_calls, motion_calls = [], [], []
     peer = SimpleNamespace(recv=lambda: next(replies), send=sent.append)
     monkeypatch.setattr(official, 'Client', lambda *a, **kw: nullcontext(peer))
-    monkeypatch.setattr(official, 'dual_x5_description', lambda *a: {})
+    monkeypatch.setattr(official, '_x5_planner_description', lambda *a: {})
     monkeypatch.setattr(official.PlannedOfficialActions, 'verify_planner_frame', lambda *a: None)
 
     def reconstruct(endpoint, arguments):

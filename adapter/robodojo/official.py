@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from contextlib import contextmanager, ExitStack
+from copy import deepcopy
 from dataclasses import dataclass
 import json
 from math import ceil, inf, isfinite
@@ -19,12 +20,12 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 from scipy.spatial.transform import Rotation
+import yaml
 
 from adapter.common.grasp_model import geometry_at_opening, infer_grasps, with_grasp_model
 from adapter.common.motion_analysis import CuroboPlanner
 from adapter.common.perception import with_segmentation
 from adapter.robodojo.geometry import grasp_point_geometry
-from adapter.robodojo.official_hardware import dual_x5_description
 from unicraft.camera import Camera, Observation, RegionMeasurement
 from unicraft.camera.actions import CameraCapture
 from unicraft.robot import (
@@ -643,6 +644,110 @@ class PlannedOfficialActions(OfficialRobotActions, MotionAnalysis, MotionPreview
         return result
 
 
+def _x5_planner_description(urdf: Path, mounts: list, robot_config: Mapping,
+                            directory: Path, tcp_offset_m: float) -> dict:
+    """Build the cuRobo model from public X5 assets, without a task scene."""
+    if len(mounts) != len(HANDS):
+        raise ValueError('The public X5 installation must provide both arm mounts')
+
+    source = ET.parse(urdf).getroot()
+    for mesh in source.iter('mesh'):
+        mesh.set('filename', _x5_mesh_path(mesh.attrib['filename'], urdf))
+
+    arm_joints = robot_config['arm_joints_name']
+    finger_joints = robot_config['gripper_joints_name']
+    controlled_joints = set(arm_joints) | set(finger_joints)
+    source_limits, adjacent_links, children = {}, [], set()
+    for joint in source.findall('joint'):
+        name = joint.attrib['name']
+        parent, child = joint.find('parent'), joint.find('child')
+        if child is None or 'link' not in child.attrib:
+            raise ValueError('Native ARX-X5 URDF joint is missing its child link')
+        child_link = child.attrib['link']
+        children.add(child_link)
+        if parent is not None:
+            adjacent_links.append((parent.attrib['link'], child_link))
+        if name in controlled_joints:
+            limit = joint.find('limit')
+            if limit is None:
+                raise ValueError(f'Public X5 model has no joint limits for {name}')
+            source_limits[name] = float(limit.attrib['lower']), float(limit.attrib['upper'])
+    roots = {link.attrib['name'] for link in source.findall('link')} - children
+    if len(roots) != 1:
+        raise ValueError('Native ARX-X5 URDF must have exactly one root link')
+    root = roots.pop()
+
+    calibration = urdf.with_name('curobo_tmp.yml')
+    collision = yaml.safe_load(calibration.read_text())['robot_cfg']['kinematics'] if calibration.is_file() else {}
+    ignored_links = collision.get('self_collision_ignore', {})
+    source_spheres = collision.get('collision_spheres', {})
+
+    merged = ET.Element('robot', {'name': 'unicraft_official_x5'})
+    ET.SubElement(merged, 'link', {'name': 'unicraft_world'})
+    joint_limits, tcp_bindings = {}, {}
+    collision_spheres, disabled_pairs = {}, []
+    tcp_quaternion = Rotation.from_matrix(LINK_FROM_TCP).as_quat().tolist()
+    for hand, mount in zip(HANDS, mounts):
+        prefix = f'{hand}_'
+        _append_x5_arm(merged, source, root, mount, prefix)
+
+        joint_limits.update({prefix + name: list(limit) for name, limit in source_limits.items()})
+        tcp_bindings[hand] = {'arm_joints': [prefix + name for name in arm_joints],
+                              'finger_joints': [prefix + name for name in finger_joints],
+                              'tcp_body': prefix + robot_config['ee_link'],
+                              'tcp_position': [tcp_offset_m, 0., 0.], 'tcp_quaternion': tcp_quaternion}
+        collision_spheres.update({prefix + link: spheres for link, spheres in source_spheres.items()})
+        disabled_pairs.extend((prefix + parent, prefix + child) for parent, child in adjacent_links)
+        disabled_pairs.extend((prefix + first, prefix + second)
+                              for first, others in ignored_links.items() for second in others)
+
+    joint_groups = [[name] for binding in tcp_bindings.values()
+                    for name in (*binding['arm_joints'], *binding['finger_joints'])]
+    finger_groups = [binding['finger_joints'] for binding in tcp_bindings.values()]
+    finger_positions = {name: joint_limits[name] for fingers in finger_groups for name in fingers}
+    path = directory / 'dual_x5.urdf'
+    ET.ElementTree(merged).write(path)
+    return {'format': 'urdf', 'path': str(path), 'joint_groups': joint_groups,
+            'joint_limits': joint_limits, 'disabled_collision_pairs': disabled_pairs,
+            'collision_spheres': collision_spheres,
+            **tcp_bindings[HANDS[0]], 'tcp_bindings': tcp_bindings,
+            'finger_groups': finger_groups, 'finger_positions': finger_positions}
+
+
+def _x5_mesh_path(filename: str, urdf: Path) -> str:
+    # The merged URDF lives outside the RoboDojo asset tree.
+    path = Path(filename.removeprefix('file://').removeprefix('package://'))
+    candidates = []
+    for root in urdf.parents:
+        candidates.append(root / path)
+        if len(path.parts) > 1:
+            candidates.append(root.joinpath(*path.parts[1:]))
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate.resolve())
+    raise ValueError(f'Native ARX-X5 mesh is missing: {filename}')
+
+
+def _append_x5_arm(merged: ET.Element, source: ET.Element, root: str, mount: Mapping, prefix: str) -> None:
+    arm = deepcopy(source)
+    for element in arm.iter():
+        if element.tag in {'link', 'joint', 'material'} and (name := element.get('name')):
+            element.set('name', prefix + name)
+        if element.tag in {'parent', 'child', 'mimic'} and (link := element.get('link')):
+            element.set('link', prefix + link)
+        if element.tag == 'mimic' and (joint := element.get('joint')):
+            element.set('joint', prefix + joint)
+
+    w, x, y, z = mount['default_root_rot']
+    rpy = Rotation.from_quat([x, y, z, w]).as_euler('xyz')
+    fixed = ET.SubElement(merged, 'joint', {'name': prefix + 'world', 'type': 'fixed'})
+    ET.SubElement(fixed, 'parent', {'link': 'unicraft_world'})
+    ET.SubElement(fixed, 'child', {'link': prefix + root})
+    ET.SubElement(fixed, 'origin', {'xyz': ' '.join(map(str, mount['default_root_pos'])),
+                                    'rpy': ' '.join(map(str, rpy))})
+    merged.extend(item for item in arm if item.tag in {'link', 'joint', 'material'})
+
+
 @contextmanager
 def open_adapter(config: Mapping):
     """Attach to the XPolicyLab policy process without loading Isaac Sim."""
@@ -662,8 +767,8 @@ def open_adapter(config: Mapping):
                                      tuple(item['extent'])) for item in config.get('fixed_obstacles', ()))
             actions = PlannedOfficialActions(episode, urdf, config["gripper_scale"], config["gripper_sign"],
                                              config['x5_robot_config'], obstacles)
-            description = dual_x5_description(urdf, config['x5_mounts'], config['x5_robot_config'],
-                                              planner_dir, HANDS, actions.offset_m, LINK_FROM_TCP)
+            description = _x5_planner_description(urdf, config['x5_mounts'], config['x5_robot_config'],
+                                                  planner_dir, actions.offset_m)
             actions.planner = CuroboPlanner(config['curobo_python'], planner_dir, description,
                                             actions.read_planning_state, device=config.get('curobo_device', 'cuda:0'),
                                             frequency=actions.frequency)

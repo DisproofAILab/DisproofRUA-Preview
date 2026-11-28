@@ -9,76 +9,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from adapter.robodojo.binding import PINNED_REVISION, RoboDojoCase, RoboDojoTask
 from devices import make_episode
 from unicraft.client import request
 from unicraft.runner import RunResult, collect_result
 from unicraft.server import EpisodeResult, serve
 from unicraft.types import NativeScore, TaskResult
 from unicraft.utils import Tracer, public_value
-
-
-def native_task(*, score=20., success=False, ended=False, steps=70, head=True):
-    calls = []
-
-    def process_score(*, reward_lst):
-        calls.append(reward_lst)
-        return score
-
-    native = SimpleNamespace(unstable_envs=set(), end_flag=[ended], success=[success], step_lim=550,
-                             take_action_cnt=[steps],
-                             reward_manager=SimpleNamespace(get_score=process_score))
-    if head:
-        native.get_score = lambda: None  # Registration already happened at reset.
-    task = RoboDojoTask.__new__(RoboDojoTask)
-    task.case = RoboDojoCase(task='stack_blocks', max_steps=550, horizon_multiplier=1)
-    task.native_env = native
-    return task, calls
-
-
-def test_native_success_override_matches_official_run_eval_without_reading_partial_head():
-    task, calls = native_task(score=[float('nan')], success=True, ended=True)
-    outcome = task.evaluate()
-    assert outcome.success and outcome.terminated
-    assert outcome.native_score == NativeScore(100., 'robodojo.run_eval.success_override', PINNED_REVISION)
-    assert not calls
-
-
-@pytest.mark.parametrize('score', [[25.], np.array([25.]), np.float32(25.)])
-@pytest.mark.parametrize('ended', [False, True])
-def test_native_partial_score_keeps_history_and_explicit_failure_gate(score, ended):
-    # Native success starts True while an unfinished task remains viable.
-    task, calls = native_task(score=score, success=not ended, ended=ended)
-    result = task.evaluate()
-    assert not result.success
-    assert result.native_score.value == 25.
-    assert result.native_score.source_revision == PINNED_REVISION
-    assert calls == [[0.]]
-    assert task.steps == 70
-
-
-def test_official_binary_task_failure_is_measured_zero_not_an_unavailable_score():
-    task, calls = native_task(head=False, ended=True)
-    result = task.evaluate()
-    assert result.native_score.value == 0.
-    assert result.native_score.source == 'robodojo.run_eval.binary_fallback'
-    assert not calls
-
-
-def test_broken_existing_score_head_is_not_a_binary_fallback():
-    task, _ = native_task()
-    task.native_env.get_score = None
-    with pytest.raises(ValueError, match='score head'):
-        task.evaluate()
-
-
-@pytest.mark.parametrize('invalid', [[], [1., 2.], [True], ['25'], [float('nan')],
-                                      [float('inf')], [-.1], [100.1]])
-def test_invalid_native_score_is_not_silently_clamped_or_treated_as_zero(invalid):
-    task, _ = native_task(score=invalid, ended=True)
-    with pytest.raises(ValueError, match='score'):
-        task.evaluate()
-
 
 @pytest.mark.parametrize('invalid', [True, float('nan'), float('inf'), -1., 101., np.array([20.]), None])
 def test_score_schema_rejects_nonmeasurements(invalid):

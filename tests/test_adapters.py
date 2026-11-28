@@ -8,10 +8,12 @@ import sys
 
 import pytest
 
-from unicraft.types import AdapterSetup, CameraSpec, RobotSpec
-from unicraft.client import request
+from unicraft.types import AdapterSetup, CameraSpec, Pose, Result, RobotSpec
+from unicraft.client import decode, encode, request
+from unicraft.robot import Motion, Robot
+from unicraft.robot.actions import CartesianMotion
 from unicraft.runner import prepare_session, start_server
-from unicraft.server import assemble_connection, create_episode
+from unicraft.server import assemble_connection, create_episode, describe_device
 from unicraft.settings import RuntimeSettings
 from unicraft.utils import Tracer
 from devices import DeviceCamera, DeviceRobot
@@ -154,3 +156,61 @@ import unicraft.server
 '''
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('robot_type', [Robot, DeviceRobot])
+def test_assembly_rejects_incompatible_robot_actions(robot_type):
+    with pytest.raises(TypeError, match='requires CartesianMotion'):
+        assemble_connection(AdapterSetup(RobotSpec(robot_type, object(), {'effectors': {'arm': .08}})))
+
+
+@pytest.mark.parametrize('robot_type', [Robot, DeviceRobot])
+def test_assembly_checks_all_robot_interfaces_before_reading_hardware(robot_type):
+    class MotionOnly(CartesianMotion):
+        def move_tcp(self, target, **kwargs) -> Result:
+            return Result('success')
+
+        def read_tcp(self, *, effector) -> Pose:
+            raise AssertionError('Hardware must not be read before interface validation')
+
+    with pytest.raises(TypeError, match='requires GripperControl'):
+        assemble_connection(AdapterSetup(RobotSpec(robot_type, MotionOnly(), {'effectors': {'arm': .08}})))
+
+
+class ToolActions(CartesianMotion):
+    def __init__(self):
+        self.pose = Pose((0., 0., .5), (0., 0., 0., 1.))
+        self.commands = 0
+
+    def read_tcp(self, *, effector):
+        return self.pose
+
+    def move_tcp(self, target, *, effector, **kwargs):
+        self.pose = target
+        self.commands += 1
+        return Result('success', value=self.pose)
+
+
+class ToolRobot(Motion, Robot):
+    pass
+
+
+def test_fixed_tool_motion_has_no_actuated_gripper_or_fabricated_state():
+    actions = ToolActions()
+    connection = assemble_connection(AdapterSetup(RobotSpec(ToolRobot, actions, {'effectors': {'tool': None}})))
+    robot = connection.robot
+    assert robot.state.effectors['tool'].gripper is None
+    assert robot.max_opening_m == {}
+    assert not hasattr(robot, 'set_gripper')
+    assert set(describe_device(robot)['actions']) == {'read_tcp', 'move_tcp'}
+    assert robot.move_to(Pose((.1, 0., .5), (0., 0., 0., 1.))).success
+    assert robot.return_home().success
+    restored = decode(json.loads(json.dumps(encode(robot._read_state()))))
+    assert restored.effectors['tool'].gripper is None
+    assert actions.commands == 2
+
+
+def test_actuated_gripper_sensor_failure_is_not_reclassified_as_fixed_tool(adapter):
+    adapter.read_gripper = lambda **kwargs: None
+    with pytest.raises(TypeError, match='requires measured GripperState'):
+        Robot.initialize(adapter, effectors={'arm': .08})

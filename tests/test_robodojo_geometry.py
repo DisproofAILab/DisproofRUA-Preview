@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import yaml
 
-from adapter.robodojo.geometry import grasp_point_geometry, grasp_point_offset, stl_vertices
+from adapter.robodojo.geometry import grasp_point_geometry, stl_vertices
 from tools.calibrate_robodojo_grippers import calibrate
 
 
@@ -55,7 +55,6 @@ def test_tcp_comes_from_opposed_contact_faces_not_legacy_bias(x5_assets):
     # joint origin + centre of the 15 mm gripping pad.
     expected = .08657 + (.056 + .071) / 2
     assert measurement['offset_m'] == pytest.approx(expected, abs=1e-8)
-    assert grasp_point_offset(x5_assets / 'X5A.urdf') == pytest.approx(expected, abs=1e-8)
     assert measurement['flange_to_tcp_m'] == pytest.approx([expected, 0, 0], abs=1e-8)
     assert measurement['pad_depth_m'] == pytest.approx(.015, abs=1e-8)
     assert measurement['closed_pad_gap_m'] == pytest.approx(.0008, abs=1e-8)

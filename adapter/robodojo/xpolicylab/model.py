@@ -1,14 +1,9 @@
-"""Expose the frozen UniCraft policy through the XPolicyLab model contract."""
-import os
+"""Expose the UniCraft policy through the XPolicyLab model contract."""
 
 from XPolicyLab.model_template import ModelTemplate
 
-from adapter.robodojo.model import Model as SimPolicy
-from adapter.robodojo.xpolicylab.debug import DebugModel
+from adapter.robodojo.model import Model as UniCraftPolicy
 
 
-Policy = DebugModel if os.getenv("EVAL_ENV_TYPE") == "debug" else SimPolicy
-
-
-class Model(Policy, ModelTemplate):
+class Model(UniCraftPolicy, ModelTemplate):
     """Single-environment RoboDojo policy."""

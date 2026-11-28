@@ -4,16 +4,10 @@ policy_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 xpl_root="$(cd "$policy_dir/../.." && pwd)"
 robodojo_root="$(dirname "$xpl_root")"
 [[ "$1" == RoboDojo ]]
-case "${EVAL_ENV_TYPE:-sim}" in
-    debug)
-        export PYTHONPATH="${UNICRAFT_ROOT:?point to the pinned UniCraftV2 checkout}:$robodojo_root:$xpl_root${PYTHONPATH:+:$PYTHONPATH}"
-        utils="$xpl_root/utils"
-        exec bash "$utils/setup_env_client.sh" "$utils" "$policy_dir/deploy.yml" \
-            "$8" "${10}" "$1" "$2" "$4" "$(basename "$policy_dir")" "$9" "$robodojo_root" "$6" "$7" "${11:-localhost}"
-        ;;
-    sim) ;;
-    *) echo "UniCraft supports RoboDojo sim and XPolicyLab transport debug." >&2; exit 2 ;;
-esac
+if [[ "${EVAL_ENV_TYPE:-sim}" != sim ]]; then
+    echo "UniCraft RoboDojo requires EVAL_ENV_TYPE=sim." >&2
+    exit 2
+fi
 if [[ "$8" = /* && -x "$8/bin/python" && ! -d "$8/conda-meta" ]]; then
     export PATH="$8/bin:$PATH"
 else

@@ -90,8 +90,8 @@ def test_ssh_bundle_freezes_the_standalone_launcher_and_collects_before_cleanup(
     frozen_package = source.parent / 'adapter'
     adapter = tmp_path / 'external_adapter.py'
     adapter.write_text('from adapter.common.helper import open_adapter\n')
-    for name, data in [('__init__.py', ''), ('robodojo/__init__.py', ''),
-                       ('robodojo/binding.py', adapter.read_text()), ('common/__init__.py', ''),
+    for name, data in [('__init__.py', ''), ('sample_benchmark/__init__.py', ''),
+                       ('sample_benchmark/binding.py', adapter.read_text()), ('common/__init__.py', ''),
                        ('common/helper.py', 'def open_adapter(config): pass\n')]:
         file = frozen_package / name
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -143,7 +143,7 @@ def test_ssh_bundle_freezes_the_standalone_launcher_and_collects_before_cleanup(
         launcher = archive.extractfile('remote_runtime.py').read()
         provenance = json.load(archive.extractfile('provenance.json'))
         server = json.load(archive.extractfile('server.json'))
-        assert archive.extractfile('package/adapter/robodojo/binding.py').read() == adapter.read_bytes()
+        assert archive.extractfile('package/adapter/sample_benchmark/binding.py').read() == adapter.read_bytes()
         assert archive.extractfile('package/adapter/common/helper.py').read() == (
             frozen_package / 'common/helper.py').read_bytes()
     assert provenance['launcher_sha256'] == hashlib.sha256(launcher).hexdigest()

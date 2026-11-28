@@ -1,42 +1,31 @@
 """Pilot coverage, sealed trajectories, and evaluator-side audit without GPU."""
+from dataclasses import replace
 import gzip
 import hashlib
 import json
 from types import SimpleNamespace
 from uuid import uuid4
 
-import numpy as np
 import pytest
 
 from adapter.robodojo import deploy
-from adapter.robodojo.xpolicylab.debug import DebugModel
 from tools import robodojo_pilot as pilot
 
 
 COMMAND = {field: [0.0] for field in pilot.CONTROL_FIELDS}
 
 
-def test_xpolicylab_debug_checks_rgb_and_joint_contract(monkeypatch):
-    monkeypatch.setenv("EVAL_ENV_TYPE", "debug")
-    model = DebugModel({"env_cfg_type": "arx_x5", "action_type": "joint"})
-    state = {key: [0.] * (6 if "arm_joint" in key else 1) for key in pilot.CONTROL_FIELDS}
-    state.update({f"{side}_ee_pose": np.ones(7) for side in ("left", "right")})
-    obs = {"state": state, "vision": {"cam_head": {
-        "color": np.zeros((4, 4, 3), dtype=np.uint8), "depth": np.zeros((4, 4)),
-        "intrinsic_matrix": np.diag([10., 10., 1.]), "extrinsics_matrix": np.eye(4)}},
-        "additional_info": {"frequency": 30.}}
-    commands = []
-    env = SimpleNamespace(get_obs=lambda: obs, take_action=commands.append,
-                          is_episode_end=lambda: len(commands) == 2)
-
-    def call(func_name, obs=None):
-        method = getattr(model, "on_trial_end" if func_name == "trial_end" else func_name)
-        return method() if obs is None else method(obs)
-
-    deploy.eval_one_episode(env, SimpleNamespace(call=call))
-    assert len(commands) == 2
-    assert all(command.keys() == pilot.CONTROL_FIELDS for command in commands)
-    assert model.action is None
+@pytest.fixture
+def protocol(tmp_path):
+    path = tmp_path / "eval-repository/spec.json"
+    spec = {
+        "seed": 0, "model": "fixture-model", "reasoning_effort": "high",
+        "robodojo_commit": "fixture-robodojo", "xpolicylab_commit": "fixture-xpolicylab",
+        "generalization": ["push_T", "stack_bowls", *(f"varied_{index}" for index in range(10))],
+        "other_tasks": [f"task_{index}" for index in range(22)],
+    }
+    pilot.write_once(path, pilot.encoded(spec))
+    return pilot.read_spec(path)
 
 
 def test_evaluator_records_accepted_agent_and_hold_steps(tmp_path, monkeypatch):
@@ -86,12 +75,15 @@ def native_results(limit, layout_offset=0):
                         for i in range(limit)}}
 
 
-def write_records(work, public, spec, layout_offset=0):
-    for task, limit in pilot.quotas(spec).items():
-        native = native_results(limit, layout_offset)
+def write_run_records(job):
+    state = {"profile": {"code_commit": "same", "spec_sha256": job.spec_sha256}, "replicate": job.replicate,
+             "robodojo": str(job.robodojo), "run_id": job.replicate, "ckpt": "same"}
+    pilot.write_once(job.work / "pilot.json", pilot.encoded(state))
+    for task, limit in pilot.quotas(job.spec).items():
+        native = native_results(limit)
         for ordinal, row in native["details"].items():
             session_id = uuid4().hex
-            session = work / "sessions" / session_id
+            session = job.work / "sessions" / session_id
             pilot.write_once(session / "result.json", pilot.encoded({
                 "case": {"id": session_id}, "elapsed_s": 0.5, "codex_status": "interrupted",
             }))
@@ -103,29 +95,32 @@ def write_records(work, public, spec, layout_offset=0):
             }))
             receipt = {"session_id": session_id, "layout_id": row["layout_id"], "step_limit": 1,
                        "actions": [{"step": 1, "origin": "agent", "action": COMMAND}]}
-            pilot.write_once(work / "audit" / task / f"{int(ordinal):07d}.json", pilot.encoded(receipt))
-        pilot.write_once(public / task / "_result.json", pilot.encoded(native))
-        for path, data in pilot.episode_records(work, task, spec["seed"], native):
-            pilot.write_once(public / path, data)
-            pilot.write_once(public / path, data)
+            pilot.write_once(job.work / "audit" / task / f"{int(ordinal):07d}.json", pilot.encoded(receipt))
+        pilot.write_once(job.native_result(task, state), pilot.encoded(native))
 
 
-def test_two_disjoint_direct_pushes_have_680_paired_results(tmp_path, monkeypatch):
-    spec = pilot.read_json(pilot.PUBLIC / "spec.json")
+def test_exports_have_680_paired_results(tmp_path, monkeypatch, protocol):
+    spec, spec_sha256 = protocol
     assert len(pilot.quotas(spec)) == 46
     assert sum(pilot.quotas(spec).values()) == 340
-    monkeypatch.setattr(pilot, "PUBLIC", tmp_path / "public")
-    left, right = (pilot.PUBLIC / name for name in pilot.REPLICATES)
-    profile = pilot.encoded({"code_commit": "same"})
-    for path in left, right:
-        pilot.write_once(path / "profile.json", profile)
-        write_records(tmp_path / path.name, path, spec)
-    pilot.verify_pair(spec)
+    monkeypatch.setattr(pilot, "verify_code", lambda _: None)
+    first = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "work-01", pilot.REPLICATES[0], spec, spec_sha256)
+    second = pilot.Pilot(first.robodojo, tmp_path / "work-02", pilot.REPLICATES[1], spec, spec_sha256)
+    write_run_records(first)
+    write_run_records(second)
+    first.export()
+    first.export()
+    results = first.work / "export"
+    second.export(results)
+    left, right = (results / name for name in pilot.REPLICATES)
+    pilot.verify_pair(results, spec, spec_sha256)
     data = gzip.decompress((left / "stack_bowls/layout-000/events.jsonl.gz").read_bytes())
     assert b"move_to" in data and b"keep private" not in data
+    with pytest.raises(ValueError, match="does not match the exported evaluation"):
+        pilot.verify_pair(results, spec, "0" * 64)
     (right / "profile.json").write_bytes(pilot.encoded({"code_commit": "different"}))
     with pytest.raises(ValueError, match="same profile"):
-        pilot.verify_pair(spec)
+        pilot.verify_pair(results, spec, spec_sha256)
 
 
 def test_export_rejects_mismatched_layout_or_count(tmp_path):
@@ -141,10 +136,11 @@ def test_export_rejects_mismatched_layout_or_count(tmp_path):
         pilot.native_count(path, 5)
 
 
-def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
-    spec = pilot.read_json(pilot.PUBLIC / "spec.json")
-    job = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "local", pilot.REPLICATES[0], spec)
-    state = {"profile": {"code_commit": "same", "service_weights": {}, "environment_packages_sha256": {}},
+def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch, protocol):
+    spec, spec_sha256 = protocol
+    job = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "local", pilot.REPLICATES[0], spec, spec_sha256)
+    state = {"profile": {"code_commit": "same", "spec_sha256": spec_sha256,
+                         "service_weights": {}, "environment_packages_sha256": {}},
              "run_id": "pilot-1", "ckpt": "release", "replicate": job.replicate, "robodojo": str(job.robodojo)}
     pilot.write_once(job.work / "pilot.json", pilot.encoded(state))
     pilot.write_once(job.work / "settings.json", b"settings")
@@ -187,6 +183,9 @@ def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pilot.subprocess, "Popen", FakeEval)
     digest = hashlib.sha256(pilot.encoded(state["profile"])).hexdigest()
+    with pytest.raises(ValueError, match="does not match the staged evaluation"):
+        replace(job, spec_sha256="0" * 64).run(["push_T"], "policy", "sim", "0", digest)
+    assert not calls
     job.run(["push_T"], "policy", "sim", "0", digest)
     job.run(["push_T"], "policy", "sim", "0", digest)
     (command, env), = calls
@@ -197,9 +196,9 @@ def test_native_resume_reuses_same_target_and_run_id(tmp_path, monkeypatch):
     assert checked == [2, 5, 5]
 
 
-def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch):
-    spec = pilot.read_json(pilot.PUBLIC / "spec.json")
-    job = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "private", pilot.REPLICATES[0], spec)
+def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch, protocol):
+    spec, spec_sha256 = protocol
+    job = pilot.Pilot(tmp_path / "RoboDojo", tmp_path / "private", pilot.REPLICATES[0], spec, spec_sha256)
     monkeypatch.setattr(pilot, "verify_code", lambda _: None)
     monkeypatch.setattr(pilot.Pilot, "validate_sim_config", lambda _: None)
     monkeypatch.setattr(pilot, "layout_digest", lambda *args: "same-layouts")
@@ -238,5 +237,6 @@ def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch
     job.stage(deploy_path, stack, "v2", "policy", "sim")
     staged = pilot.yaml.safe_load((job.policy_dir / "deploy.yml").read_text())
     assert staged["curobo_python"] == str(interpreter)
+    assert job.state["profile"]["spec_sha256"] == spec_sha256
     assert "/example/do-not-publish.json" not in json.dumps(job.state["profile"])
     assert str(job.robodojo) in pilot.read_json(job.work / "settings.json")["private_paths"]

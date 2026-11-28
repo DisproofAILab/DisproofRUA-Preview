@@ -1,6 +1,6 @@
 """Native interpreter processes communicate with a persistent device service."""
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 import json
 import os
 from pathlib import Path
@@ -16,8 +16,8 @@ from unicraft import connect
 from unicraft.client import decode, encode, request
 from unicraft.runner import prepare_session, start_server
 from unicraft.settings import Settings
-from unicraft.utils import Tracer
-from unicraft.types import Pose, Result, Object, Region
+from unicraft.utils import Tracer, public_value
+from unicraft.types import GripperState, Object, Pose, Region, Result, TaskResult
 from conftest import python_program
 
 
@@ -178,3 +178,43 @@ os._exit(0)
         assert state['actions'] == 1
     events = [json.loads(line)['payload'] for line in trace.records if json.loads(line)['kind'] == 'action']
     assert events[0]['robot']['state']['effectors']['arm']['gripper']['opening'] == .35
+
+
+def test_result_serializes_operation_evidence():
+    result = Result('unknown', 'Inspect placement', {'opening': .3})
+    assert not result.success
+    assert public_value(result) == {'status': 'unknown', 'success': False,
+                                   'message': 'Inspect placement', 'value': {'opening': .3}}
+    with pytest.raises(ValueError):
+        Result('accepted')  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize('holding', [None, False, True])
+def test_gripper_feedback_only_shows_measured_holding(holding):
+    state = GripperState(.3, .024, holding)
+    result = Result('success', value=state)
+    expected = {'opening': .3, 'width_m': .024}
+    if holding is not None:
+        expected['holding'] = holding
+
+    assert public_value(result)['value'] == expected
+    assert ('holding=' in repr(result)) == (holding is not None)
+    assert decode(encode(result)).value.holding is holding
+
+
+def test_device_measurements_and_images_stay_immutable(adapter):
+    state = adapter.read_gripper(effector='arm')
+    with pytest.raises(FrozenInstanceError):
+        setattr(state, 'opening', .5)
+    with pytest.raises(ValueError):
+        adapter.frame.rgb[0, 0] = 0
+    with pytest.raises(ValueError):
+        adapter.frame.rgb.setflags(write=True)
+    coordinates = [0., 0., .4]
+    pose = Pose(coordinates, [0., 0., 0., 1.])  # type: ignore[arg-type]
+    coordinates[2] = 9.
+    assert pose.position[2] == .4
+    with pytest.raises(ValueError):
+        GripperState(opening=2.)
+    with pytest.raises(TypeError):
+        TaskResult('yes')  # type: ignore[arg-type]
