@@ -1,14 +1,17 @@
 """Official RoboDojo contracts without Isaac, GPU or a model rollout."""
 from contextlib import nullcontext
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
-from types import SimpleNamespace
+from shutil import copyfile
+import sys
+from types import ModuleType, SimpleNamespace
 import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
 
 from adapter.common import perception
-from adapter.robodojo import deploy, model, official
+from adapter.robodojo import deploy, official
 from test_robodojo_geometry import x5_assets
 from unicraft import runner
 from unicraft.client import request
@@ -522,10 +525,33 @@ def test_rejected_move_preview_has_no_executable_plan(preview_rig):
     assert not rig.fk_inputs and not rig.sent and rig.source.steps == 0
 
 
+@pytest.fixture
+def staged_policy(monkeypatch, tmp_path):
+    """Load the staged policy without requiring the optional XPolicyLab checkout."""
+    class ModelTemplate:
+        pass
+
+    template = ModuleType("XPolicyLab.model_template")
+    template.ModelTemplate = ModelTemplate
+    monkeypatch.setitem(sys.modules, template.__name__, template)
+
+    source = Path(deploy.__file__).parent / "xpolicylab" / "model.py"
+    staged = tmp_path / "model.py"
+    copyfile(source, staged)
+    spec = spec_from_file_location("staged_robodojo_model", staged)
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+    assert issubclass(module.Model, ModelTemplate)
+    return module
+
+
 @pytest.mark.parametrize("actor_exit", [None, "completed", "finish", "provider_failure"],
                          ids=["native-end", "agent-completed", "agent-finish", "provider-error"])
-def test_official_episode_preserves_native_termination(monkeypatch, x5_assets, tmp_path, settings, actor_exit):
-    monkeypatch.setattr(model, "load_settings", lambda path: settings)
+def test_official_episode_preserves_native_termination(staged_policy, monkeypatch, x5_assets, tmp_path,
+                                                      settings, actor_exit):
+    monkeypatch.setattr(staged_policy, "load_settings", lambda path: settings)
     config = x5_assets / 'robot_config.yml'
     with config.open('a') as stream:
         stream.write('gripper_scale: [-0.01, 0.044]\ngripper_move: {sign: 1}\n')
@@ -542,25 +568,25 @@ def test_official_episode_preserves_native_termination(monkeypatch, x5_assets, t
         received.append(jaw)
         assert request(session.socket, "state")["stop_reason"] is None
         if actor_exit == "completed":
-            return model.RunResult(session.case, codex_status="completed")
+            return runner.RunResult(session.case, codex_status="completed")
         if actor_exit == "finish":
             assert request(session.socket, "finish") == {}
             state = request(session.socket, "state")
             assert state["stop_reason"] == "model_done" and state["native_success"] is None
             assert state["budget"] == {"used": 1, "limit": 50, "remaining": 49}
-            return model.RunResult(session.case, codex_status="interrupted")
+            return runner.RunResult(session.case, codex_status="interrupted")
         if actor_exit == "provider_failure":
-            return model.RunResult(session.case, error="Model provider unavailable")
+            return runner.RunResult(session.case, error="Model provider unavailable")
         end = request(session.socket, "action", device="robot", name="hold", kwargs={"duration_s": .04})
         assert end["error"]["message"] == "official_episode_ended"
         state = request(session.socket, "state")
         assert state["stop_reason"] == "official_episode_ended"
         assert state["native_success"] is None and "native_score" not in state
-        return model.RunResult(session.case)
+        return runner.RunResult(session.case)
 
     monkeypatch.setattr(runner, "execute_client", agent)
-    policy = model.Model({"action_type": "ee", "env_cfg_type": "arx_x5", "unicraft_settings": "unused",
-                          "x5_urdf": str(x5_assets / "X5A.urdf"), "unicraft_output": str(tmp_path / "archive")})
+    policy = staged_policy.Model({"action_type": "ee", "env_cfg_type": "arx_x5", "unicraft_settings": "unused",
+                                  "x5_urdf": str(x5_assets / "X5A.urdf"), "unicraft_output": str(tmp_path / "archive")})
     executed = []
     passive = actor_exit in {"completed", "finish"}
     end_at = 3 if passive else 2
@@ -642,9 +668,9 @@ def test_deploy_never_executes_past_native_termination():
                      ("get_action", None), ("trial_end", {})]
 
 
-def test_action_poll_expires_without_changing_pending_feedback():
+def test_action_poll_expires_without_changing_pending_feedback(staged_policy):
     action = {'left_ee_joint_state': [0.]}
-    trial = object.__new__(model._Trial)
+    trial = object.__new__(staged_policy._Trial)
     trial.awaiting_feedback = False
     trial.peer = SimpleNamespace(poll=lambda wait: True, recv=lambda: action)
     trial._actor_finished = lambda: False
