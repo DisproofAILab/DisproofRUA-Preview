@@ -4,10 +4,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from unicraft.types import CameraFrame, OperationStopped
-from unicraft.utils import public_value
-from unicraft.camera import Camera, RegionMeasurement
-from unicraft.camera.library import detect_objects, point_cloud
+from disproof_rua.types import CameraFrame, OperationStopped
+from disproof_rua.utils import public_value
+from disproof_rua.camera import Camera, RegionMeasurement
+from disproof_rua.camera.library import detect_objects, point_cloud
 
 
 def scene(*, extra=False, sequence=0):

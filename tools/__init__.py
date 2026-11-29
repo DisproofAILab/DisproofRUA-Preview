@@ -1,1 +1,1 @@
-"""Repository deployment tools, outside the core unicraft package."""
+"""Repository deployment tools, outside the core disproof_rua package."""

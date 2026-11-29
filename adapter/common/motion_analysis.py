@@ -12,9 +12,9 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from adapter.common.mujoco_model import export_robot
-from unicraft.client import device_capabilities
-from unicraft.robot import Feasibility, Robot
-from unicraft.types import AdapterSetup, OperationStopped, Pose, Region
+from disproof_rua.client import device_capabilities
+from disproof_rua.robot import Feasibility, Robot
+from disproof_rua.types import AdapterSetup, OperationStopped, Pose, Region
 
 
 def pose_dict(pose: Pose) -> dict:
@@ -186,7 +186,7 @@ def with_motion_analysis(setup: AdapterSetup, python: str | None, *, site: int,
     if python is None:
         yield setup
         return
-    with tempfile.TemporaryDirectory(prefix='unicraft-motion-') as directory:
+    with tempfile.TemporaryDirectory(prefix='disproof-rua-motion-') as directory:
         actions = setup.robot.actions
         description = mujoco_description(actions, Path(directory), site, arm_joints, finger_joints)
 

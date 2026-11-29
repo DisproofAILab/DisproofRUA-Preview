@@ -6,10 +6,10 @@ import time
 
 import pytest
 
-from unicraft import client
+from disproof_rua import client
 from devices import make_episode, TaskDouble
-from unicraft.types import BackendError, EpisodeEnded, OperationStopped, Pose, Result
-from unicraft.robot.actions import CartesianMotion, GripperControl
+from disproof_rua.types import BackendError, EpisodeEnded, OperationStopped, Pose, Result
+from disproof_rua.robot.actions import CartesianMotion, GripperControl
 from devices import DeviceRobot
 from devices import ActionsDouble
 
@@ -17,7 +17,7 @@ from devices import ActionsDouble
 def attached(session, monkeypatch):
     def request(path, command, **kwargs):
         return getattr(session, command)(**kwargs)
-    monkeypatch.setenv('UNICRAFT_SOCKET', '/unused-test-socket')
+    monkeypatch.setenv('DISPROOF_RUA_SOCKET', '/unused-test-socket')
     monkeypatch.setattr(client, 'request', request)
     return client.connect()
 
@@ -94,7 +94,7 @@ def test_disabled_action_budget_still_obeys_native_termination(case, adapter):
 
 
 def test_native_failure_terminates_before_the_execution_horizon(case, adapter, monkeypatch):
-    from unicraft.types import TaskResult
+    from disproof_rua.types import TaskResult
     session = make_episode(case, adapter)
     monkeypatch.setattr(session.evaluator, 'evaluate', lambda: TaskResult(False, terminated=True))
     assert session.stop_reason() == 'native_failure'
@@ -177,7 +177,7 @@ def test_refresh_failure_never_hides_original_error(case, adapter, monkeypatch, 
 
 
 def test_failed_perception_keeps_snapshot_unavailable_after_reconnect(case, adapter, monkeypatch, tmp_path):
-    from unicraft.camera import library as camera_library
+    from disproof_rua.camera import library as camera_library
     session = make_episode(case, adapter)
     connection = attached(session, monkeypatch)
     camera = connection.cameras['scene']
@@ -263,8 +263,8 @@ class PulseAdapter(ActionsDouble, PulseActions):
 
 
 def test_new_action_interface_works_without_a_fixed_transport_registry(case, monkeypatch):
-    from unicraft.robot import Robot, Motion, GripperMotion, actions as actions_module
-    from unicraft.robot.skills import motion
+    from disproof_rua.robot import Robot, Motion, GripperMotion, actions as actions_module
+    from disproof_rua.robot.skills import motion
 
     class PulseSkill:
         required_actions = (PulseActions,)
@@ -292,7 +292,7 @@ def test_new_action_interface_works_without_a_fixed_transport_registry(case, mon
 def test_overlapping_interfaces_bind_once(case, adapter, monkeypatch):
     class Extended(CartesianMotion):
         pass
-    from unicraft.robot import actions as actions_module
+    from disproof_rua.robot import actions as actions_module
     monkeypatch.setattr(Extended, '__module__', actions_module.__name__)
     monkeypatch.setattr(actions_module, 'Extended', Extended, raising=False)
     monkeypatch.setattr(DeviceRobot, 'required_actions', (CartesianMotion, Extended, GripperControl))
@@ -377,7 +377,7 @@ def test_evaluation_failure_still_closes_task(case, adapter, monkeypatch):
 
 def test_device_specific_motion_default_is_visible_and_executed(case, adapter, monkeypatch):
     import inspect
-    from unicraft.server import describe_device
+    from disproof_rua.server import describe_device
     original = adapter.move_tcp
     def move(target, *, effector, timeout_s=10., position_tolerance_m=.01,
              rotation_tolerance_rad=.12, stop_on_stall=False):

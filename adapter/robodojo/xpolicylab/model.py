@@ -1,4 +1,4 @@
-"""XPolicyLab policy-server entry for one UniCraft agent session per episode."""
+"""XPolicyLab policy-server entry for one Disproof RUA agent session per episode."""
 from __future__ import annotations
 
 from concurrent.futures import Future
@@ -16,8 +16,8 @@ import yaml
 from XPolicyLab.model_template import ModelTemplate
 
 from adapter.robodojo import official
-from unicraft.runner import RunResult, run
-from unicraft.settings import Settings, load_settings
+from disproof_rua.runner import RunResult, run
+from disproof_rua.settings import Settings, load_settings
 
 
 class _Trial:
@@ -29,7 +29,7 @@ class _Trial:
         self.result: Future[RunResult] = Future()
         self.peer: Connection | None = None
         self.awaiting_feedback = False
-        self.directory = TemporaryDirectory(prefix="unicraft-xpl-", dir="/tmp")
+        self.directory = TemporaryDirectory(prefix="disproof-rua-xpl-", dir="/tmp")
         root = Path(self.directory.name)
         # The isolated Actor must reach its own directory, not list this parent.
         root.chmod(0o711)
@@ -51,7 +51,7 @@ class _Trial:
             )
             self.worker = Thread(target=self._run,
                                  args=(case, root / "actor", settings, output_root / self.session_id),
-                                 name="unicraft-robodojo", daemon=True)
+                                 name="disproof-rua-robodojo", daemon=True)
             self.worker.start()
         except BaseException:
             self.listener.close()
@@ -75,7 +75,7 @@ class _Trial:
         if (episode is not None and episode.error is None and episode.model_declared_done
                 and not result.error and result.codex_status in ("completed", "interrupted")):
             return True
-        raise RuntimeError(result.error or "UniCraft ended before the official evaluator ended the episode")
+        raise RuntimeError(result.error or "Disproof RUA ended before the official evaluator ended the episode")
 
     def take_action(self, timeout_s: float = 10.) -> list[dict] | None:
         """Return one action, an empty list for completion, or None while pending."""
@@ -108,13 +108,13 @@ class _Trial:
             self.worker.join(timeout=2.)
             if self._actor_finished():
                 return []
-            raise RuntimeError("UniCraft device service closed before the official episode ended") from exc
+            raise RuntimeError("Disproof RUA device service closed before the official episode ended") from exc
         self.awaiting_feedback = True
         return [action]
 
     def supply_feedback(self, snapshot: dict) -> None:
         if self.peer is None or not self.awaiting_feedback:
-            raise RuntimeError("Received official feedback without a pending UniCraft action")
+            raise RuntimeError("Received official feedback without a pending Disproof RUA action")
         self.peer.send(snapshot)
         self.awaiting_feedback = False
 
@@ -131,7 +131,7 @@ class _Trial:
             self.listener.close()
         self.worker.join(timeout=20.)
         if self.worker.is_alive():
-            raise RuntimeError("Previous UniCraft session has not stopped. Refusing to start another.")
+            raise RuntimeError("Previous Disproof RUA session has not stopped. Refusing to start another.")
         self.directory.cleanup()
 
 
@@ -142,8 +142,8 @@ class Model(ModelTemplate):
         action_type = model_cfg.get("action_type")
         if (action_type not in ("ee", "joint") or model_cfg.get("env_cfg_type") != "arx_x5"
                 or model_cfg.get("eval_batch", False)):
-            raise ValueError("UniCraft RoboDojo requires arx_x5, ee or joint, and one environment per policy server")
-        self.settings = load_settings(Path(model_cfg["unicraft_settings"]))
+            raise ValueError("Disproof RUA RoboDojo requires arx_x5, ee or joint, and one environment per policy server")
+        self.settings = load_settings(Path(model_cfg["disproof_rua_settings"]))
         urdf = Path(model_cfg["x5_urdf"]).expanduser().resolve(strict=True)
         x5_config = yaml.safe_load(urdf.with_name("robot_config.yml").read_text())
         self.hardware = {"x5_urdf": str(urdf), "gripper_scale": x5_config["gripper_scale"],
@@ -170,7 +170,7 @@ class Model(ModelTemplate):
                     raise ValueError("GraspGenX requires calibrated geometry for both X5 grippers")
                 self.hardware.update(grasp_model_endpoint=model_cfg["grasp_model_endpoint"],
                                      grasp_geometry_path=model_cfg["grasp_geometry_path"])
-        self.output_root = Path(model_cfg["unicraft_output"]).expanduser().resolve()
+        self.output_root = Path(model_cfg["disproof_rua_output"]).expanduser().resolve()
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.trial: _Trial | None = None
 

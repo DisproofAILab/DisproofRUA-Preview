@@ -18,18 +18,18 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 import yaml
 
-from unicraft.types import (
+from disproof_rua.types import (
     AdapterSetup, CameraSpec, RobotSpec, CameraFrame, EpisodeEnded, GripperState, OperationStopped, Pose, Region, Result, TaskResult
 )
-from unicraft.utils import public_value
-from unicraft.camera.actions import CameraCapture
-from unicraft.camera import Camera, Observation, RegionMeasurement
-from unicraft.camera.library import point_cloud
-from unicraft.robot.actions import (
+from disproof_rua.utils import public_value
+from disproof_rua.camera.actions import CameraCapture
+from disproof_rua.camera import Camera, Observation, RegionMeasurement
+from disproof_rua.camera.library import point_cloud
+from disproof_rua.robot.actions import (
     CartesianMotion, CoordinatedMotion, ExecutionScene, GripperControl, GraspInference, MotionAnalysis,
 )
-from unicraft.robot import Robot, Motion, GripperMotion, Grasping, Placing, CoordinatedLifting, MotionScene
-from unicraft.robot.library import rebase_pose
+from disproof_rua.robot import Robot, Motion, GripperMotion, Grasping, Placing, CoordinatedLifting, MotionScene
+from disproof_rua.robot.library import rebase_pose
 from adapter.common.grasp_model import with_grasp_model, infer_grasps
 from adapter.common.perception import with_segmentation
 from adapter.robotwin.grasp import calibrated_geometry, hardware_signature
@@ -363,7 +363,7 @@ class RoboTwinTask:
         self.case = RoboTwinCase.from_dict(self.config)
         self.root = Path(config['root']).resolve(strict=True)
         self.native_env = None
-        self.temporary = tempfile.TemporaryDirectory(prefix='unicraft-native-')
+        self.temporary = tempfile.TemporaryDirectory(prefix='disproof-rua-native-')
         self.previous_cwd = Path.cwd()
         try:
             os.chdir(self.root)

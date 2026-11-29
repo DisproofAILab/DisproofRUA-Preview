@@ -8,14 +8,14 @@ import sys
 
 import pytest
 
-from unicraft.types import AdapterSetup, CameraSpec, Pose, Result, RobotSpec
-from unicraft.client import decode, encode, request
-from unicraft.robot import Motion, Robot
-from unicraft.robot.actions import CartesianMotion
-from unicraft.runner import prepare_session, start_server
-from unicraft.server import assemble_connection, create_episode, describe_device
-from unicraft.settings import RuntimeSettings
-from unicraft.utils import Tracer
+from disproof_rua.types import AdapterSetup, CameraSpec, Pose, Result, RobotSpec
+from disproof_rua.client import decode, encode, request
+from disproof_rua.robot import Motion, Robot
+from disproof_rua.robot.actions import CartesianMotion
+from disproof_rua.runner import prepare_session, start_server
+from disproof_rua.server import assemble_connection, create_episode, describe_device
+from disproof_rua.settings import RuntimeSettings
+from disproof_rua.utils import Tracer
 from devices import DeviceCamera, DeviceRobot
 
 
@@ -67,13 +67,13 @@ def test_device_only_adapter_executes_without_case_or_evaluator(external_file, t
     ('scene', 'camera', {'Observation', 'RegionMeasurement'}),
 ])
 def test_private_hardware_class_is_not_required_in_the_client(external_file, device_name, kind, capabilities):
-    from unicraft.client import device_spec
+    from disproof_rua.client import device_spec
     episode = create_episode(RuntimeSettings(external_file, {'no_evaluator': True}), Tracer())
     try:
         spec = device_spec(episode.devices[device_name])
         assert spec['kind'] == kind and 'module' not in spec
         assert {item['class'] for item in spec['capabilities']} == capabilities
-        assert all(item['module'].startswith('unicraft.') for item in spec['capabilities'] + spec['interfaces'])
+        assert all(item['module'].startswith('disproof_rua.') for item in spec['capabilities'] + spec['interfaces'])
         assert 'DeviceRobot' not in episode.state()['robot']['state']
     finally:
         episode.close()
@@ -151,8 +151,8 @@ def checked(name, *args, **kwargs):
         raise RuntimeError('Native SDK import: ' + name)
     return original(name, *args, **kwargs)
 builtins.__import__ = checked
-import unicraft.runner
-import unicraft.server
+import disproof_rua.runner
+import disproof_rua.server
 '''
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr

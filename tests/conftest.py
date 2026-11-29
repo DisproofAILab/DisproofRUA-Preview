@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from unicraft.settings import Settings
+from disproof_rua.settings import Settings
 from devices import ActionsDouble
 
 
@@ -30,5 +30,5 @@ def settings():
 def python_program(socket, output, source, *, timeout=20):
     """An actual interpreter process, with the same public Python package as the Actor."""
     return subprocess.run([sys.executable, '-c', source], cwd=output, text=True, capture_output=True,
-                          env={**os.environ, 'UNICRAFT_SOCKET': str(socket),
+                          env={**os.environ, 'DISPROOF_RUA_SOCKET': str(socket),
                                'PYTHONPATH': str(output / 'lib'), 'PYTHONDONTWRITEBYTECODE': '1'}, timeout=timeout)

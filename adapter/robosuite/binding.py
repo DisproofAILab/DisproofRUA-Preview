@@ -20,14 +20,14 @@ from robosuite.utils import camera_utils
 from robosuite.utils import transform_utils as native_transform
 from scipy.spatial.transform import Rotation
 
-from unicraft.camera import Camera, Observation, RegionMeasurement
-from unicraft.camera.actions import CameraCapture
-from unicraft.robot import (Robot, Motion, GripperMotion, Grasping, Placing,
+from disproof_rua.camera import Camera, Observation, RegionMeasurement
+from disproof_rua.camera.actions import CameraCapture
+from disproof_rua.robot import (Robot, Motion, GripperMotion, Grasping, Placing,
                             CoordinatedLifting, Navigation, Elevation, Feasibility)
-from unicraft.robot.actions import (CartesianMotion, CoordinatedMotion, GripperControl,
+from disproof_rua.robot.actions import (CartesianMotion, CoordinatedMotion, GripperControl,
                                     BaseMotion, ElevationControl, MotionAnalysis, GraspInference)
-from unicraft.robot.library import motion_stalled
-from unicraft.types import (AdapterSetup, CameraSpec, RobotSpec, CameraFrame, Pose,
+from disproof_rua.robot.library import motion_stalled
+from disproof_rua.types import (AdapterSetup, CameraSpec, RobotSpec, CameraFrame, Pose,
                             GripperState, ElevationState, Result, TaskResult, EpisodeEnded,
                             OperationStopped)
 from adapter.common.motion_analysis import CuroboPlanner, mujoco_description, pose_dict
@@ -614,7 +614,7 @@ def open_adapter(config):
         actions = action_type(env, calibration)
         if config.get('curobo_python'):
             for name, arm in actions.arms.items():
-                directory = resources.enter_context(tempfile.TemporaryDirectory(prefix='unicraft-motion-'))
+                directory = resources.enter_context(tempfile.TemporaryDirectory(prefix='disproof-rua-motion-'))
                 private_paths.append(Path(directory))
                 joint_names = [env.sim.model.joint_id2name(i)
                     for i in robot.part_controller_config[arm]['joint_indexes']['joints']]

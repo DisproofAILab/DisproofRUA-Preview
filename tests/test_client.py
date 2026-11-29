@@ -12,12 +12,12 @@ import time
 import numpy as np
 import pytest
 
-from unicraft import connect
-from unicraft.client import decode, encode, request
-from unicraft.runner import prepare_session, start_server
-from unicraft.settings import Settings
-from unicraft.utils import Tracer, public_value
-from unicraft.types import GripperState, Object, Pose, Region, Result, TaskResult
+from disproof_rua import connect
+from disproof_rua.client import decode, encode, request
+from disproof_rua.runner import prepare_session, start_server
+from disproof_rua.settings import Settings
+from disproof_rua.utils import Tracer, public_value
+from disproof_rua.types import GripperState, Object, Pose, Region, Result, TaskResult
 from conftest import python_program
 
 
@@ -34,8 +34,8 @@ def service(tmp_path, case):
 
 
 def test_connect_requires_an_active_case(monkeypatch):
-    monkeypatch.delenv('UNICRAFT_SOCKET', raising=False)
-    with pytest.raises(RuntimeError, match='UNICRAFT_SOCKET'):
+    monkeypatch.delenv('DISPROOF_RUA_SOCKET', raising=False)
+    with pytest.raises(RuntimeError, match='DISPROOF_RUA_SOCKET'):
         connect()
 
 
@@ -55,9 +55,9 @@ def test_wire_round_trip_keeps_measurements_images_and_tuple_types(adapter):
 @pytest.mark.parametrize('form', ['file', 'command', 'stdin'])
 def test_native_python_forms_import_print_and_save(tmp_path, case, form):
     with service(tmp_path, case) as (socket, output, trace):
-        source = '''from unicraft import connect
-from unicraft.types import Pose
-from unicraft import Connection
+        source = '''from disproof_rua import connect
+from disproof_rua.types import Pose
+from disproof_rua import Connection
 import os, sys
 connection = connect()
 assert isinstance(connection, Connection) and isinstance(connection.robot.pose, Pose)
@@ -77,7 +77,7 @@ print('native stderr', file=sys.stderr)
         elif form == 'stdin':
             args, stdin = ['-'], source
         completed = subprocess.run([sys.executable, *args], input=stdin, cwd=output,
-            env={**os.environ, 'UNICRAFT_SOCKET': str(socket), 'PYTHONPATH': str(output / 'lib'),
+            env={**os.environ, 'DISPROOF_RUA_SOCKET': str(socket), 'PYTHONPATH': str(output / 'lib'),
                  'PYTHONDONTWRITEBYTECODE': '1'}, capture_output=True, text=True, timeout=20)
         assert completed.returncode == 0, completed.stderr
         assert completed.stdout == 'success\npictures/raw.jpg\n'
@@ -93,8 +93,8 @@ print('native stderr', file=sys.stderr)
 
 def test_camera_snapshots_and_ids_survive_independent_python_processes(tmp_path, case):
     with service(tmp_path, case) as (socket, output, trace):
-        first = python_program(socket, output, '''from unicraft import connect
-from unicraft.camera import library as camera_library
+        first = python_program(socket, output, '''from disproof_rua import connect
+from disproof_rua.camera import library as camera_library
 import json, os
 connection = connect()
 assert connection.cameras['scene'].frame is None
@@ -112,7 +112,7 @@ print(json.dumps({'id': result.value['objects'][0].id, 'pid': os.getpid()}))
         assert first.stdout.startswith('local perception\n')
         identity = json.loads(first.stdout.splitlines()[-1])
         saved = (output / 'first/observation.json').read_bytes()
-        second = python_program(socket, output, f'''from unicraft import connect
+        second = python_program(socket, output, f'''from disproof_rua import connect
 import os
 connection = connect()
 assert os.getpid() != {identity['pid']}
@@ -124,7 +124,7 @@ assert camera.frame.sequence == 0
 raise ValueError('ordinary Python traceback after movement')
 ''')
         assert second.returncode == 1 and 'ordinary Python traceback' in second.stderr
-        third = python_program(socket, output, f'''from unicraft import connect
+        third = python_program(socket, output, f'''from disproof_rua import connect
 connection = connect()
 assert connection.robot.state.effectors['arm'].gripper.opening == .5
 camera = connection.cameras['scene']
@@ -145,9 +145,9 @@ assert connection.cameras['wrist'].frame is None
 
 def test_print_is_visible_before_program_finishes(tmp_path, case):
     with service(tmp_path, case) as (socket, output, trace):
-        source = 'from unicraft import connect; connection=connect(); print("ready", flush=True); input(); print("done")'
+        source = 'from disproof_rua import connect; connection=connect(); print("ready", flush=True); input(); print("done")'
         process = subprocess.Popen([sys.executable, '-u', '-c', source], cwd=output,
-            env={**os.environ, 'UNICRAFT_SOCKET': str(socket), 'PYTHONPATH': str(output / 'lib')},
+            env={**os.environ, 'DISPROOF_RUA_SOCKET': str(socket), 'PYTHONPATH': str(output / 'lib')},
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             import select
@@ -165,7 +165,7 @@ def test_disconnected_client_does_not_skip_action_cleanup(tmp_path, case):
     with service(tmp_path, {**case, 'variant': 'slow-gripper'}) as (socket, output, trace):
         source = '''import json, os, socket
 connection = socket.socket(socket.AF_UNIX)
-connection.connect(os.environ['UNICRAFT_SOCKET'])
+connection.connect(os.environ['DISPROOF_RUA_SOCKET'])
 connection.sendall(json.dumps({'command':'action', 'device':'robot', 'name':'set_gripper',
                               'args':[.35], 'kwargs':{'effector':'arm'}}).encode() + b'\\n')
 os._exit(0)

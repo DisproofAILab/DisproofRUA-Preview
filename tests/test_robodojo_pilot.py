@@ -30,7 +30,7 @@ def protocol(tmp_path):
 
 def test_evaluator_records_accepted_agent_and_hold_steps(tmp_path, monkeypatch):
     target = tmp_path / "audit"
-    monkeypatch.setenv("UNICRAFT_ROBODOJO_AUDIT", str(target))
+    monkeypatch.setenv("DISPROOF_RUA_ROBODOJO_AUDIT", str(target))
     session_id = uuid4().hex
     count = [0]
     env = SimpleNamespace(num_envs=1, step_lim=3, take_action_cnt=count, env_seeds=[8],
@@ -56,7 +56,7 @@ def test_evaluator_records_accepted_agent_and_hold_steps(tmp_path, monkeypatch):
 
 def test_policy_quota_stops_local_native_process_without_receipt(tmp_path, monkeypatch):
     target = tmp_path / "audit"
-    monkeypatch.setenv("UNICRAFT_ROBODOJO_AUDIT", str(target))
+    monkeypatch.setenv("DISPROOF_RUA_ROBODOJO_AUDIT", str(target))
     env = SimpleNamespace(num_envs=1, step_lim=3, take_action_cnt=[0],
                           is_episode_end=lambda: False, get_obs=lambda: {"state": {}})
 
@@ -222,7 +222,7 @@ def test_stage_keeps_private_paths_and_virtualenv_launcher(tmp_path, monkeypatch
     interpreter = tmp_path / "venv" / "bin" / "python"
     interpreter.parent.mkdir(parents=True)
     interpreter.symlink_to(codex)
-    config.update(unicraft_settings=str(settings), curobo_python=str(interpreter), grasp_geometry_path=str(geometry))
+    config.update(disproof_rua_settings=str(settings), curobo_python=str(interpreter), grasp_geometry_path=str(geometry))
     pilot.write_once(settings, pilot.encoded({
         "codex_path": str(codex), "codex_auth_file": "/example/do-not-publish.json",
         "model": spec["model"], "reasoning_effort": "high", "max_output_tokens": None, "agent_user": "isolated",

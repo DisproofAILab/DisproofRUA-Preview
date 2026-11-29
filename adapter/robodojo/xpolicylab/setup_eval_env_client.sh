@@ -5,7 +5,7 @@ xpl_root="$(cd "$policy_dir/../.." && pwd)"
 robodojo_root="$(dirname "$xpl_root")"
 [[ "$1" == RoboDojo ]]
 if [[ "${EVAL_ENV_TYPE:-sim}" != sim ]]; then
-    echo "UniCraft RoboDojo requires EVAL_ENV_TYPE=sim." >&2
+    echo "Disproof RUA RoboDojo requires EVAL_ENV_TYPE=sim." >&2
     exit 2
 fi
 if [[ "$8" = /* && -x "$8/bin/python" && ! -d "$8/conda-meta" ]]; then

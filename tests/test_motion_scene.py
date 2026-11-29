@@ -3,11 +3,11 @@ from dataclasses import replace
 
 from tests.devices import ActionsDouble
 from test_session import attached
-from unicraft import connect
-from unicraft.robot import Grasping, GripperMotion, Motion, MotionScene, Placing, Robot
-from unicraft.robot.actions import ExecutionScene
-from unicraft.server import Episode, assemble_connection
-from unicraft.types import AdapterSetup, GripperState, Object, Pose, Region, RobotSpec
+from disproof_rua import connect
+from disproof_rua.robot import Grasping, GripperMotion, Motion, MotionScene, Placing, Robot
+from disproof_rua.robot.actions import ExecutionScene
+from disproof_rua.server import Episode, assemble_connection
+from disproof_rua.types import AdapterSetup, GripperState, Object, Pose, Region, RobotSpec
 
 
 class SceneRobot(MotionScene, Motion, GripperMotion, Grasping, Placing, Robot):

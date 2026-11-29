@@ -13,8 +13,8 @@ from depth_anything_3.api import DepthAnything3
 import numpy as np
 import torch
 
-from unicraft.camera.triangulation import validate_calibration
-from unicraft.client import decode, encode
+from disproof_rua.camera.triangulation import validate_calibration
+from disproof_rua.client import decode, encode
 
 
 class Reconstructor:

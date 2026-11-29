@@ -9,10 +9,10 @@ import pytest
 
 from adapter.common import perception
 from adapter.common.perception import with_segmentation
-from unicraft.camera.library import measure_mask
-from unicraft.camera.reconstruction import select_surface, validated_surfaces
-from unicraft.server import Episode, assemble_connection
-from unicraft.types import AdapterSetup, CameraFrame, CameraSpec, OperationStopped, RobotSpec
+from disproof_rua.camera.library import measure_mask
+from disproof_rua.camera.reconstruction import select_surface, validated_surfaces
+from disproof_rua.server import Episode, assemble_connection
+from disproof_rua.types import AdapterSetup, CameraFrame, CameraSpec, OperationStopped, RobotSpec
 from devices import DeviceCamera, DeviceRobot
 from test_camera import scene
 from test_session import attached

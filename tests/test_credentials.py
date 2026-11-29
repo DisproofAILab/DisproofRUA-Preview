@@ -10,9 +10,9 @@ import urllib.request
 import httpx
 import pytest
 
-from unicraft.codex.budget import BudgetGateway
-from unicraft.codex.credentials import CredentialsExhausted, KeyPool, usage_cost
-from unicraft.utils import Tracer
+from disproof_rua.codex.budget import BudgetGateway
+from disproof_rua.codex.credentials import CredentialsExhausted, KeyPool, usage_cost
+from disproof_rua.utils import Tracer
 
 
 def make_pool(tmp_path):

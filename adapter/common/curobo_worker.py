@@ -115,7 +115,7 @@ def _hardware(description, device):
                 ignores[name].add(other)
 
     extra = {}
-    payload_links = {hand: f'unicraft_load_{hand}' for hand in bindings}
+    payload_links = {hand: f'disproof_rua_load_{hand}' for hand in bindings}
     for hand, payload in payload_links.items():
         binding = bindings[hand]
         extra[payload] = {'parent_link_name': binding['tcp_body'], 'link_name': payload,

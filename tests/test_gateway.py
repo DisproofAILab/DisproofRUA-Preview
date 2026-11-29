@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from unicraft.codex.gateway import GatewayError, collect_chat_stream, create_server, to_chat, to_response
+from disproof_rua.codex.gateway import GatewayError, collect_chat_stream, create_server, to_chat, to_response
 
 
 def stream_bytes(chunks, *, done=True):
@@ -289,21 +289,21 @@ def test_pinned_codex_runs_native_python_and_instructions(tmp_path, case, monkey
     from pathlib import Path
     import os
     import shlex
-    from unicraft.codex import execute
-    from unicraft.runner import run
-    from unicraft.settings import Settings
+    from disproof_rua.codex import execute
+    from disproof_rua.runner import run
+    from disproof_rua.settings import Settings
 
     monkeypatch.setattr(execute, 'RPC_TIMEOUT_S', 30)
     monkeypatch.setattr(execute, 'TURN_EVENT_TIMEOUT_S', 30)
 
-    binary = Path(os.environ.get('UNICRAFT_CODEX_TEST_BINARY', Path(__file__).resolve().parents[1] / '.unicraft/bin/codex'))
+    binary = Path(os.environ.get('DISPROOF_RUA_CODEX_TEST_BINARY', Path(__file__).resolve().parents[1] / '.disproof_rua/bin/codex'))
     if not binary.is_file():
-        pytest.skip('Pinned Codex binary is not installed; set UNICRAFT_CODEX_TEST_BINARY')
+        pytest.skip('Pinned Codex binary is not installed; set DISPROOF_RUA_CODEX_TEST_BINARY')
     benchmark = tmp_path / 'benchmark'
     benchmark.mkdir()
     internal = benchmark / 'private-evaluation.txt'
     internal.write_text('benchmark-internal-marker')
-    actor_user = os.environ.get('UNICRAFT_TEST_AGENT_USER')
+    actor_user = os.environ.get('DISPROOF_RUA_TEST_AGENT_USER')
     if actor_user:
         benchmark.chmod(0o700)
         # The root test harness owns pytest's private parent directories.
@@ -312,10 +312,10 @@ def test_pinned_codex_runs_native_python_and_instructions(tmp_path, case, monkey
                 break
             parent.chmod(parent.stat().st_mode | 0o001)
     requests = []
-    patch = '*** Begin Patch\n*** Add File: programs/first.py\n+from unicraft import connect\n+connection = connect()\n+connection.robot.set_gripper(.5)\n*** End Patch\n'
+    patch = '*** Begin Patch\n*** Add File: programs/first.py\n+from disproof_rua import connect\n+connection = connect()\n+connection.robot.set_gripper(.5)\n*** End Patch\n'
     operations = [
         ('exec_command', {'cmd': 'cat ' + shlex.quote(str(internal)), 'max_output_tokens': 200}),
-        ('exec_command', {'cmd': 'python3 -c \'import sys, numpy, scipy, cv2, shapely, PIL; print("PREPARED_PYTHON", sys.executable)\' && python -c \'from unicraft import connect; connection = connect(); result = connection.cameras["scene"].observe(save_path="snapshots/start"); print(result)\'', 'max_output_tokens': 300, 'yield_time_ms': 10000}),
+        ('exec_command', {'cmd': 'python3 -c \'import sys, numpy, scipy, cv2, shapely, PIL; print("PREPARED_PYTHON", sys.executable)\' && python -c \'from disproof_rua import connect; connection = connect(); result = connection.cameras["scene"].observe(save_path="snapshots/start"); print(result)\'', 'max_output_tokens': 300, 'yield_time_ms': 10000}),
         ('apply_patch', {'input': patch}),
         ('view_image', {'path': 'snapshots/start/raw.jpg'}),
         ('exec_command', {'cmd': 'python programs/first.py', 'yield_time_ms': 10000}),
@@ -370,7 +370,7 @@ def test_pinned_codex_runs_native_python_and_instructions(tmp_path, case, monkey
     settings = Settings(codex_path=binary, adapter_path=Path(__file__).with_name('devices.py'),
                         private_paths=(benchmark, Path(__file__).resolve().parents[1]), model='glm-5.3-flash',
                         base_url=f'http://127.0.0.1:{gateway.server_port}/v1', api_key='local-relay-secret',
-                        agent_python=os.environ.get('UNICRAFT_TEST_AGENT_PYTHON'),
+                        agent_python=os.environ.get('DISPROOF_RUA_TEST_AGENT_PYTHON'),
                         agent_user=actor_user,
                         max_requests=9, max_actions=2, save_trace=True, case_timeout_s=30)
     output = tmp_path / 'session'
@@ -413,7 +413,7 @@ def test_pinned_codex_runs_native_python_and_instructions(tmp_path, case, monkey
         assert len(actions) == 2 and all(row['result']['success'] for row in actions)
         assert any(tool['function']['name'].endswith('apply_patch') for tool in requests[0]['tools'])
         messages = json.dumps(requests[0]['messages'])
-        assert 'You are Codex' in messages and 'from unicraft import connect' in messages
+        assert 'You are Codex' in messages and 'from disproof_rua import connect' in messages
         assert any(part.get('type') == 'image_url' for message in requests[-1]['messages']
                    if isinstance(message.get('content'), list) for part in message['content'])
         assert 'local-relay-secret' not in (output / 'trace.jsonl').read_text()

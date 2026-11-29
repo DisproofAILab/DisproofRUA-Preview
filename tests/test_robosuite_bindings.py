@@ -17,9 +17,9 @@ if version('robosuite') != '1.5.2':
 from adapter.robosuite.binding import (make_env, calibrate_grippers, RoboSuiteRobotActions, open_adapter)
 from adapter.robosuite.grasp import export_grasp_geometry, opening_configuration, validate_opening_samples
 import adapter.robosuite.grasp as grasp_geometry
-from unicraft.client import decode, encode
-from unicraft.server import assemble_connection, Episode
-from unicraft.types import OperationStopped
+from disproof_rua.client import decode, encode
+from disproof_rua.server import assemble_connection, Episode
+from disproof_rua.types import OperationStopped
 
 
 @pytest.fixture(scope='module', params=['Sawyer', 'Baxter', 'Tiago'])
@@ -87,9 +87,9 @@ def test_unknown_effector_is_recoverable_and_does_not_advance_simulation(hand_co
 
 
 def test_intended_jaw_curve_reaches_inference_and_real_curobo(hand_config, monkeypatch):
-    python = os.environ.get('UNICRAFT_TEST_CUROBO_PYTHON')
+    python = os.environ.get('DISPROOF_RUA_TEST_CUROBO_PYTHON')
     if python is None:
-        pytest.skip('Set UNICRAFT_TEST_CUROBO_PYTHON to check the isolated cuRobo worker')
+        pytest.skip('Set DISPROOF_RUA_TEST_CUROBO_PYTHON to check the isolated cuRobo worker')
     received = []
 
     def inference_boundary(url, *, json, **kwargs):

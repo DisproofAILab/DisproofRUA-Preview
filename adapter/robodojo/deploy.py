@@ -47,9 +47,9 @@ def _hold_position(obs):
 
 
 def eval_one_episode(TASK_ENV, model_client):
-    audit_dir = os.getenv("UNICRAFT_ROBODOJO_AUDIT")
+    audit_dir = os.getenv("DISPROOF_RUA_ROBODOJO_AUDIT")
     if TASK_ENV.num_envs != 1:
-        raise ValueError("UniCraft RoboDojo runs one environment per policy server")
+        raise ValueError("Disproof RUA RoboDojo runs one environment per policy server")
     actions_taken = []
 
     def policy_call(**request):
@@ -59,7 +59,7 @@ def eval_one_episode(TASK_ENV, model_client):
             if audit_dir:
                 # The native evaluator can move on after an ordinary exception.
                 # Stop this local launch on a policy fault without scoring the episode.
-                raise SystemExit(f"UniCraft policy unavailable: {exc}") from exc
+                raise SystemExit(f"Disproof RUA policy unavailable: {exc}") from exc
             raise
 
     policy_call(func_name="reset")

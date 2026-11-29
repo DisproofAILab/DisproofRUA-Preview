@@ -24,11 +24,11 @@ import time
 from typing import Any, Mapping, TYPE_CHECKING
 import uuid
 
-from unicraft.settings import RuntimeSettings, Settings
-from unicraft.utils import Tracer, public_value, write_json
+from disproof_rua.settings import RuntimeSettings, Settings
+from disproof_rua.utils import Tracer, public_value, write_json
 
 if TYPE_CHECKING:
-    from unicraft.runner import RunResult, Session
+    from disproof_rua.runner import RunResult, Session
 
 
 @dataclass(frozen=True)
@@ -257,7 +257,7 @@ def device_process(remote: RemoteDevice, source: Path, adapter: Path,
     metadata['private_packages_sha256'] = {path.name: source_digest(path) for path in packages}
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode='w:gz') as bundle:
-        bundle.add(source, arcname='package/unicraft', filter=_source_member)
+        bundle.add(source, arcname='package/disproof_rua', filter=_source_member)
         for package in packages:
             bundle.add(package, arcname='package/' + package.name, filter=_source_member)
         bundle.add(adapter, arcname='external_adapter.py')
@@ -382,14 +382,14 @@ def serve(home: Path, socket_path: Path):
     metadata = json.loads((home / 'provenance.json').read_text())
     if hashlib.sha256(Path(__file__).read_bytes()).hexdigest() != metadata['launcher_sha256']:
         raise RuntimeError('Remote launcher differs from the frozen script')
-    if source_digest(home / 'package/unicraft') != metadata['source_sha256']:
+    if source_digest(home / 'package/disproof_rua') != metadata['source_sha256']:
         raise RuntimeError('Remote source differs from the frozen package')
     for name, expected in metadata.get('private_packages_sha256', {}).items():
         if source_digest(home / 'package' / name) != expected:
             raise RuntimeError('Remote private bindings differ from the frozen package')
     if hashlib.sha256((home / 'external_adapter.py').read_bytes()).hexdigest() != metadata['adapter_sha256']:
         raise RuntimeError('Remote adapter differs from the frozen adapter')
-    from unicraft.server import create_episode, serve as serve_episode
+    from disproof_rua.server import create_episode, serve as serve_episode
 
     settings = RuntimeSettings.from_dict(json.loads((home / 'server.json').read_text()))
     journal_context = (home / 'events.jsonl').open('x', buffering=1) if settings.save_trace else nullcontext(None)
@@ -612,7 +612,7 @@ def launch_device(remote: RemoteDevice, session: Session, runtime: RuntimeSettin
 
 def run(case: Mapping[str, Any], output: Path, *, settings: Settings, remote: RemoteDevice) -> RunResult:
     # Only the local launcher loads model orchestration; remote workers serve devices.
-    from unicraft.runner import run as run_case
+    from disproof_rua.runner import run as run_case
 
     private_paths = tuple(dict.fromkeys((*settings.private_paths, remote.ssh_config.resolve(), Path.home() / '.ssh')))
     return run_case(case, output, settings=replace(settings, private_paths=private_paths),
@@ -643,7 +643,7 @@ def main():
         if result.error or result.codex_status == 'case_timeout':
             raise SystemExit(1)
         return
-    if not args.home.name.startswith('unicraft-') or args.home.parent == args.home:
+    if not args.home.name.startswith('disproof-rua-') or args.home.parent == args.home:
         raise ValueError('Remote operations require a generated session directory')
     if args.operation == 'serve':
         serve(args.home, args.socket)

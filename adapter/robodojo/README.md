@@ -1,6 +1,6 @@
 # RoboDojo Sim Agent Track
 
-UniCraft runs as an XPolicyLab policy for RoboDojo. It receives calibrated RGB
+Disproof RUA runs as an XPolicyLab policy for RoboDojo. It receives calibrated RGB
 and robot state and returns joint commands. RoboDojo runs and scores each episode.
 
 ## Installation
@@ -9,18 +9,18 @@ Use the official RoboDojo simulator and assets with a separate Python 3.11
 policy environment. Install the policy files from this checkout:
 
 ```bash
-export UNICRAFT_ROOT=/absolute/path/to/UniCraftV2
+export DISPROOF_RUA_ROOT=/absolute/path/to/DisproofRUA
 ROBODOJO_ROOT=/absolute/path/to/RoboDojo
-POLICY_DIR="$ROBODOJO_ROOT/XPolicyLab/policy/UniCraft"
-ADAPTER="$UNICRAFT_ROOT/adapter/robodojo"
+POLICY_DIR="$ROBODOJO_ROOT/XPolicyLab/policy/DisproofRUA"
+ADAPTER="$DISPROOF_RUA_ROOT/adapter/robodojo"
 mkdir -p "$POLICY_DIR"
 cp "$ADAPTER"/{README.md,__init__.py,deploy.py,deploy.yml} "$POLICY_DIR/"
 cp "$ADAPTER"/xpolicylab/model.py "$ADAPTER"/xpolicylab/*.sh "$POLICY_DIR/"
 bash "$POLICY_DIR/install.sh"
 ```
 
-Fill in the staged `deploy.yml` with absolute paths. Set `unicraft_settings`
-to your private settings file and `unicraft_output` to a session directory
+Fill in the staged `deploy.yml` with absolute paths. Set `disproof_rua_settings`
+to your private settings file and `disproof_rua_output` to a session directory
 outside Git. Use the evaluator's public X5 URDF and arm mounts for `x5_urdf`
 and `x5_mounts`. Set `curobo_python` to the Python executable in the matching
 cuRobo environment. If configured, `fixed_fixture` uses the public table
@@ -43,7 +43,7 @@ can be Conda names or absolute virtual-environment directories.
 ```bash
 cd "$ROBODOJO_ROOT"
 bash scripts/robodojo.sh eval --policy-dir "$POLICY_DIR" \
-  --policy-env unicraft-policy --eval-env RoboDojo --task push_T \
+  --policy-env disproof-rua-policy --eval-env RoboDojo --task push_T \
   --ckpt no-checkpoint --env-cfg arx_x5 --action-type joint --seed 0 \
   --policy-gpu 0 --env-gpu 0 --eval-num 1
 ```

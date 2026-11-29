@@ -86,8 +86,8 @@ def export_robot(model, robot_mjcf: str, directory: Path) -> tuple[Path, list[st
     world = ET.fromstring(robot_mjcf).find('worldbody')
     if world is None:
         raise ValueError('Hardware MJCF has no worldbody')
-    robot = ET.Element('robot', name='unicraft_robot')
-    root = 'unicraft_hardware_world'
+    robot = ET.Element('robot', name='disproof_rua_robot')
+    root = 'disproof_rua_hardware_world'
     ET.SubElement(robot, 'link', name=root)
     joints = []
 
@@ -105,7 +105,7 @@ def export_robot(model, robot_mjcf: str, directory: Path) -> tuple[Path, list[st
             kind = {2: 'prismatic', 3: 'revolute'}.get(int(model.jnt_type[index]))
             if kind is None or not joint:
                 raise ValueError(f'Hardware body {name} has an unsupported non-scalar joint')
-            frame = f'unicraft_joint_{index}'
+            frame = f'disproof_rua_joint_{index}'
             ET.SubElement(robot, 'link', name=frame)
             point = model.jnt_pos[index]
             axis = model.jnt_axis[index]
@@ -127,9 +127,9 @@ def export_robot(model, robot_mjcf: str, directory: Path) -> tuple[Path, list[st
             local_offset = point
             previous = frame
         if previous == parent:
-            _joint(robot, f'unicraft_body_{body_id}', 'fixed', parent, name, origin, orientation)
+            _joint(robot, f'disproof_rua_body_{body_id}', 'fixed', parent, name, origin, orientation)
         else:
-            _joint(robot, f'unicraft_body_{body_id}', 'fixed', previous, name, -local_offset)
+            _joint(robot, f'disproof_rua_body_{body_id}', 'fixed', previous, name, -local_offset)
         _colliders(model, body_id, link, directory)
         for child in node.findall('body'):
             add_body(child, name)

@@ -13,11 +13,11 @@ import pytest
 from adapter.common import perception
 from adapter.robodojo import deploy, official
 from test_robodojo_geometry import x5_assets
-from unicraft import runner
-from unicraft.client import request
-from unicraft.server import Episode, assemble_connection
-from unicraft.types import AdapterSetup, EpisodeEnded, Pose, Region, RobotSpec
-from unicraft.utils import public_value
+from disproof_rua import runner
+from disproof_rua.client import request
+from disproof_rua.server import Episode, assemble_connection
+from disproof_rua.types import AdapterSetup, EpisodeEnded, Pose, Region, RobotSpec
+from disproof_rua.utils import public_value
 
 
 INSTRUCTION = "  ## Description\nUse the current randomized target.\n\n## Scoring\nPublic conditions.\n"
@@ -153,7 +153,7 @@ def test_official_adapter_builds_the_public_dual_x5_model_only_for_joint_control
         mesh_path = str((x5_assets / 'meshes/link6.STL').resolve())
         for hand, y, yaw in [('left', .2, 0.), ('right', -.2, np.pi / 2)]:
             mount = merged.find(f"joint[@name='{hand}_world']")
-            assert mount.find('parent').get('link') == 'unicraft_world'
+            assert mount.find('parent').get('link') == 'disproof_rua_world'
             assert mount.find('child').get('link') == f'{hand}_base'
             assert list(map(float, mount.find('origin').get('xyz').split())) == pytest.approx([0., y, 0.])
             assert list(map(float, mount.find('origin').get('rpy').split())) == pytest.approx([0., 0., yaw])
@@ -585,8 +585,8 @@ def test_official_episode_preserves_native_termination(staged_policy, monkeypatc
         return runner.RunResult(session.case)
 
     monkeypatch.setattr(runner, "execute_client", agent)
-    policy = staged_policy.Model({"action_type": "ee", "env_cfg_type": "arx_x5", "unicraft_settings": "unused",
-                                  "x5_urdf": str(x5_assets / "X5A.urdf"), "unicraft_output": str(tmp_path / "archive")})
+    policy = staged_policy.Model({"action_type": "ee", "env_cfg_type": "arx_x5", "disproof_rua_settings": "unused",
+                                  "x5_urdf": str(x5_assets / "X5A.urdf"), "disproof_rua_output": str(tmp_path / "archive")})
     executed = []
     passive = actor_exit in {"completed", "finish"}
     end_at = 3 if passive else 2

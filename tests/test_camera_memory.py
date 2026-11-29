@@ -4,7 +4,7 @@ import json
 import pytest
 
 from tools.scene_audit import materialize
-from unicraft.camera import SceneMemory
+from disproof_rua.camera import SceneMemory
 
 
 def save_observation(root, sequence, camera, centre_x, *, depth=False):

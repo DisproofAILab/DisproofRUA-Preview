@@ -7,7 +7,7 @@ case "$environment" in
   /*) ;;
   *) echo 'Agent environment must be an absolute path' >&2; exit 1 ;;
 esac
-sdk_python=${UNICRAFT_SETUP_PYTHON:-python3.11}
+sdk_python=${DISPROOF_RUA_SETUP_PYTHON:-python3.11}
 "$sdk_python" -m venv "$environment"
 "$environment/bin/python" -m pip install "$project"
 "$environment/bin/python" -c 'import numpy, scipy, cv2, shapely, PIL, httpx; print("Agent SDK dependencies ready")'

@@ -26,21 +26,21 @@ from adapter.common.grasp_model import geometry_at_opening, infer_grasps, with_g
 from adapter.common.motion_analysis import CuroboPlanner
 from adapter.common.perception import with_segmentation
 from adapter.robodojo.geometry import grasp_point_geometry
-from unicraft.camera import Camera, Observation, RegionMeasurement
-from unicraft.camera.actions import CameraCapture
-from unicraft.robot import (
+from disproof_rua.camera import Camera, Observation, RegionMeasurement
+from disproof_rua.camera.actions import CameraCapture
+from disproof_rua.robot import (
     CoordinatedLifting, Feasibility, Grasping, GripperMotion, Motion, MotionPreview, MotionScene, Placing, Robot,
 )
-from unicraft.robot.actions import (
+from disproof_rua.robot.actions import (
     CartesianMotion, CoordinatedMotion, ExecutionScene, GraspInference, GripperControl, HoldControl,
     JointFeedback, MotionAnalysis, MotionPreviewControl,
 )
-from unicraft.robot.library import motion_stalled, rebase_pose
-from unicraft.types import (
+from disproof_rua.robot.library import motion_stalled, rebase_pose
+from disproof_rua.types import (
     AdapterSetup, CameraFrame, CameraSpec, EpisodeEnded, GripperState, OperationStopped,
     Pose, Region, Result, RobotSpec,
 )
-from unicraft.utils import public_value
+from disproof_rua.utils import public_value
 
 
 HANDS = ("left", "right")
@@ -68,7 +68,7 @@ def _vector(value, size: int, key: str) -> np.ndarray:
 def public_snapshot(obs: Mapping) -> dict:
     """Decode only the documented current-episode fields used by the SDK."""
     if obs.get("env_idx", 0) != 0:
-        raise ValueError("UniCraft official entry uses one RoboDojo environment per policy server")
+        raise ValueError("Disproof RUA official entry uses one RoboDojo environment per policy server")
     info = obs["additional_info"]
     frequency = float(info["frequency"])
     if not isfinite(frequency) or frequency <= 0:
@@ -682,8 +682,8 @@ def _x5_planner_description(urdf: Path, mounts: list, robot_config: Mapping,
     ignored_links = collision.get('self_collision_ignore', {})
     source_spheres = collision.get('collision_spheres', {})
 
-    merged = ET.Element('robot', {'name': 'unicraft_official_x5'})
-    ET.SubElement(merged, 'link', {'name': 'unicraft_world'})
+    merged = ET.Element('robot', {'name': 'disproof_rua_official_x5'})
+    ET.SubElement(merged, 'link', {'name': 'disproof_rua_world'})
     joint_limits, tcp_bindings = {}, {}
     collision_spheres, disabled_pairs = {}, []
     tcp_quaternion = Rotation.from_matrix(LINK_FROM_TCP).as_quat().tolist()
@@ -741,7 +741,7 @@ def _append_x5_arm(merged: ET.Element, source: ET.Element, root: str, mount: Map
     w, x, y, z = mount['default_root_rot']
     rpy = Rotation.from_quat([x, y, z, w]).as_euler('xyz')
     fixed = ET.SubElement(merged, 'joint', {'name': prefix + 'world', 'type': 'fixed'})
-    ET.SubElement(fixed, 'parent', {'link': 'unicraft_world'})
+    ET.SubElement(fixed, 'parent', {'link': 'disproof_rua_world'})
     ET.SubElement(fixed, 'child', {'link': prefix + root})
     ET.SubElement(fixed, 'origin', {'xyz': ' '.join(map(str, mount['default_root_pos'])),
                                     'rpy': ' '.join(map(str, rpy))})
@@ -762,7 +762,7 @@ def open_adapter(config: Mapping):
         robot_type = OfficialRoboDojoRobot
         planner_dir = None
         if config.get("action_type") == "joint":
-            planner_dir = Path(stack.enter_context(TemporaryDirectory(prefix='unicraft-x5-')))
+            planner_dir = Path(stack.enter_context(TemporaryDirectory(prefix='disproof-rua-x5-')))
             obstacles = tuple(Region(0, Pose(tuple(item['position']), tuple(item['quaternion'])),
                                      tuple(item['extent'])) for item in config.get('fixed_obstacles', ()))
             actions = PlannedOfficialActions(episode, urdf, config["gripper_scale"], config["gripper_sign"],

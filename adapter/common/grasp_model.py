@@ -7,10 +7,10 @@ from pathlib import Path
 import httpx
 import numpy as np
 
-from unicraft.client import decode, device_capabilities, encode
-from unicraft.robot import Robot
-from unicraft.robot.skills.grasp_proposals import GraspProposals
-from unicraft.types import AdapterSetup, OperationStopped, action_interfaces
+from disproof_rua.client import decode, device_capabilities, encode
+from disproof_rua.robot import Robot
+from disproof_rua.robot.skills.grasp_proposals import GraspProposals
+from disproof_rua.types import AdapterSetup, OperationStopped, action_interfaces
 
 
 def geometry_at_opening(geometry: dict, opening: float = 1.) -> dict:

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from unicraft.camera.memory import read_events, read_observation, snapshot
+from disproof_rua.camera.memory import read_events, read_observation, snapshot
 
 
 def _observation_status(path: Path, camera: str, sequence: int) -> str:

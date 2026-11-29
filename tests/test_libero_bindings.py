@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from unicraft.types import Pose
+from disproof_rua.types import Pose
 
 pytest.importorskip('libero.libero')
 

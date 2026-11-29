@@ -20,7 +20,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLICATES = ("replicate-01", "replicate-02")
-POLICY = "UniCraft"
+POLICY = "DisproofRUA"
 EMBODIMENT = "arx_x5"
 MODE = "joint"
 SERVICES = ("segmentation_endpoint", "reconstruction_endpoint", "grasp_model_endpoint")
@@ -187,7 +187,7 @@ class Pilot:
                 raise ValueError(f"Wrong pinned revision for {key}")
         self.validate_sim_config()
         config = yaml.safe_load(deploy_path.read_text())
-        for key in (*ASSETS, "unicraft_settings"):
+        for key in (*ASSETS, "disproof_rua_settings"):
             path = Path(config[key]).expanduser()
             if not path.is_absolute():
                 raise ValueError(f"Use an absolute path for {key}")
@@ -200,7 +200,7 @@ class Pilot:
         for key in SERVICES:
             if not config[key]:
                 raise ValueError(f"Configure the same service stack on both machines: {key}")
-        settings = read_json(Path(config["unicraft_settings"]))
+        settings = read_json(Path(config["disproof_rua_settings"]))
         if not settings.get("agent_user"):
             raise ValueError("Prepare an isolated non-root Agent account and set agent_user")
         for key in ("model", "reasoning_effort"):
@@ -238,7 +238,7 @@ class Pilot:
         else:
             state = {
                 "profile": profile, "replicate": self.replicate, "robodojo": str(self.robodojo),
-                "run_id": "pilot-" + uuid4().hex, "ckpt": "unicraft-" + fingerprint[:12],
+                "run_id": "pilot-" + uuid4().hex, "ckpt": "disproof-rua-" + fingerprint[:12],
             }
         self.work.mkdir(mode=0o700, parents=True, exist_ok=True)
         private = self.work / "settings.json"
@@ -248,8 +248,8 @@ class Pilot:
             save_trace=True, codex_sha256=profile["codex_sha256"],
         )
         config.update(policy_name=POLICY, protocol="ws", env_cfg_type=EMBODIMENT,
-                      action_type=MODE, eval_batch=False, unicraft_settings=str(private),
-                      unicraft_output=str(self.work / "sessions"))
+                      action_type=MODE, eval_batch=False, disproof_rua_settings=str(private),
+                      disproof_rua_output=str(self.work / "sessions"))
         settings_bytes = encoded(settings)
         deploy_bytes = yaml.safe_dump(config).encode()
         write_once(self.work / "deployment.json", encoded({
@@ -278,7 +278,7 @@ class Pilot:
                 or yaml.safe_load((self.robodojo / env_path).read_text()) != expected):
             raise ValueError("Use pinned arx_x5 config with only RGB intrinsics/extrinsics enabled")
         for path, excluded in ((self.robodojo, ("XPolicyLab", env_path)),
-                               (self.robodojo / "XPolicyLab", ("policy/UniCraft",))):
+                               (self.robodojo / "XPolicyLab", ("policy/DisproofRUA",))):
             paths = tuple(f":(exclude){name}" for name in excluded)
             if git(path, "diff", "--name-only", "HEAD", "--", ".", *paths):
                 raise ValueError(f"Unexpected tracked changes in {path}")
@@ -329,7 +329,7 @@ class Pilot:
             log.parent.mkdir(parents=True, exist_ok=True)
             audit.mkdir(parents=True, exist_ok=True)
             env = {**os.environ, "EVAL_ENV_TYPE": "sim",
-                   "UNICRAFT_ROOT": str(ROOT), "UNICRAFT_ROBODOJO_AUDIT": str(audit),
+                   "DISPROOF_RUA_ROOT": str(ROOT), "DISPROOF_RUA_ROBODOJO_AUDIT": str(audit),
                    "ROBODOJO_RUN_ID": state["run_id"], "ROBODOJO_FATAL_RESTART_COUNT": "0"}
             cmd = ["bash", "scripts/robodojo.sh", "eval", "--policy-dir", str(self.policy_dir),
                    "--policy-env", policy_env, "--eval-env", sim_env, "--env-cfg", EMBODIMENT,

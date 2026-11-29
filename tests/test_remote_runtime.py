@@ -20,15 +20,15 @@ from types import SimpleNamespace
 import pytest
 
 from tools import remote_runtime as remote
-from unicraft import runner
-from unicraft.client import decode, request
-from unicraft.codex.execute import AgentResult
-from unicraft.settings import RuntimeSettings
-from unicraft.utils import Tracer, public_value, write_json
+from disproof_rua import runner
+from disproof_rua.client import decode, request
+from disproof_rua.codex.execute import AgentResult
+from disproof_rua.settings import RuntimeSettings
+from disproof_rua.utils import Tracer, public_value, write_json
 
 
 def prepare_worker(home, source, adapter, runtime):
-    package = home / 'package' / 'unicraft'
+    package = home / 'package' / 'disproof_rua'
     shutil.copytree(source, package, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     frozen_adapter = home / 'external_adapter.py'
     if adapter.resolve() != frozen_adapter.resolve():
@@ -48,7 +48,7 @@ def test_remote_settings_are_owned_by_the_external_tool(tmp_path, settings):
     configuration = public_value(settings)
     configuration['remote_device'] = {
         'host': 'device-test', 'ssh_config': str(tmp_path / 'ssh.conf'),
-        'python': '/usr/bin/python3', 'directory': '/srv/unicraft', 'environment': {'CUDA_VISIBLE_DEVICES': '0'}}
+        'python': '/usr/bin/python3', 'directory': '/srv/disproof_rua', 'environment': {'CUDA_VISIBLE_DEVICES': '0'}}
     path = tmp_path / 'settings.json'
     write_json(path, configuration)
     core, deployment = remote.load_remote_settings(path)
@@ -81,7 +81,7 @@ def test_source_digest_ignores_bytecode_but_tracks_code_and_policy(tmp_path):
 
 @pytest.mark.parametrize('collect_failure', [False, True])
 def test_ssh_bundle_freezes_the_standalone_launcher_and_collects_before_cleanup(tmp_path, monkeypatch, collect_failure):
-    source = tmp_path / 'package' / 'unicraft'
+    source = tmp_path / 'package' / 'disproof_rua'
     source.mkdir(parents=True)
     (source / '__init__.py').write_text('')
     (source / '__pycache__').mkdir()
@@ -96,7 +96,7 @@ def test_ssh_bundle_freezes_the_standalone_launcher_and_collects_before_cleanup(
         file = frozen_package / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(data)
-    work = tmp_path / 'unicraft-test'
+    work = tmp_path / 'disproof-rua-test'
     work.mkdir()
     socket = work / 'device.sock'
     configuration = remote.RemoteDevice('device-test', tmp_path / 'ssh.conf', '/usr/bin/python3', '/srv/test space')
@@ -150,7 +150,7 @@ def test_ssh_bundle_freezes_the_standalone_launcher_and_collects_before_cleanup(
     assert provenance['private_packages_sha256'] == {'adapter': remote.source_digest(frozen_package)}
     assert launcher == Path(remote.__file__).read_bytes()
     assert 'api_key' not in server and server['adapter_path'].endswith('/external_adapter.py')
-    assert 'unicraft.remote_runtime' not in commands[0][-1]
+    assert 'disproof_rua.remote_runtime' not in commands[0][-1]
     assert 'relay' in commands[0] and 'remote_runtime.py' in commands[0][1]
     assert ' start ' in calls[1][0][-1]
     assert ' archive ' in calls[2][0][-1]
@@ -207,7 +207,7 @@ else:
 ''')
     binary.chmod(0o700)
     configured = replace(settings, codex_path=binary)
-    deployment = remote.RemoteDevice('device-test', tmp_path / 'ssh.conf', sys.executable, '/srv/unicraft')
+    deployment = remote.RemoteDevice('device-test', tmp_path / 'ssh.conf', sys.executable, '/srv/disproof_rua')
 
     @contextmanager
     def local_worker(remote_config, source, adapter, runtime, socket, timeout_s):
@@ -249,10 +249,10 @@ else:
 
 @pytest.mark.parametrize('tampered', [False, True])
 def test_frozen_remote_script_runs_without_a_tools_package(tampered):
-    with tempfile.TemporaryDirectory(prefix='unicraft-worker-', dir='/tmp') as temporary:
+    with tempfile.TemporaryDirectory(prefix='disproof-rua-worker-', dir='/tmp') as temporary:
         home = Path(temporary)
         adapter = Path(__file__).with_name('devices.py')
-        launcher, environment = prepare_worker(home, Path(str(files('unicraft'))), adapter,
+        launcher, environment = prepare_worker(home, Path(str(files('disproof_rua'))), adapter,
                                                RuntimeSettings(adapter, {'no_evaluator': True}, save_trace=True))
         if tampered:
             with launcher.open('a') as stream:
@@ -313,12 +313,12 @@ def test_trace_journal_survives_a_disconnected_event_stream():
 
 @pytest.mark.parametrize('fault', [None, 'provenance', 'case'])
 def test_compact_ssh_collection_checks_identity_without_downloading_an_archive(tmp_path, case, monkeypatch, fault):
-    source = tmp_path / 'package/unicraft'
+    source = tmp_path / 'package/disproof_rua'
     source.mkdir(parents=True)
     (source / '__init__.py').write_text('')
     adapter = tmp_path / 'adapter.py'
     adapter.write_text('# fixture\n')
-    home = tmp_path / 'unicraft-test'
+    home = tmp_path / 'disproof-rua-test'
     home.mkdir()
     endpoint = home / 'runtime.sock'
     deployment = remote.RemoteDevice('fixture', tmp_path / 'ssh.conf', '/usr/bin/python3', '/srv/test')
@@ -381,10 +381,10 @@ def test_compact_metrics_do_not_keep_large_action_results_or_model_history():
 
 
 def test_native_summary_is_small_and_complete_without_a_trace_archive(case):
-    with tempfile.TemporaryDirectory(prefix='unicraft-compact-', dir='/tmp') as temporary:
+    with tempfile.TemporaryDirectory(prefix='disproof-rua-compact-', dir='/tmp') as temporary:
         home = Path(temporary)
         adapter = Path(__file__).with_name('devices.py')
-        launcher, environment = prepare_worker(home, Path(str(files('unicraft'))), adapter,
+        launcher, environment = prepare_worker(home, Path(str(files('disproof_rua'))), adapter,
             RuntimeSettings(adapter, {'case': case, 'no_evaluator': True}, save_trace=False))
         endpoint = home / 'device.sock'
         process = subprocess.Popen([sys.executable, str(launcher), 'serve', str(home), '--socket', str(endpoint)],
@@ -544,7 +544,7 @@ def test_archive_transfer_resumes_received_prefix_after_timeout_and_disconnect(t
 
 
 def test_remote_start_acknowledgement_loss_cannot_reset_an_episode(tmp_path, monkeypatch):
-    home = tmp_path / 'unicraft-fixture'
+    home = tmp_path / 'disproof-rua-fixture'
     home.mkdir()
     socket = home / 'device.sock'
     socket.touch()

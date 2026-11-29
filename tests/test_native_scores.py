@@ -10,11 +10,11 @@ import numpy as np
 import pytest
 
 from devices import make_episode
-from unicraft.client import request
-from unicraft.runner import RunResult, collect_result
-from unicraft.server import EpisodeResult, serve
-from unicraft.types import NativeScore, TaskResult
-from unicraft.utils import Tracer, public_value
+from disproof_rua.client import request
+from disproof_rua.runner import RunResult, collect_result
+from disproof_rua.server import EpisodeResult, serve
+from disproof_rua.types import NativeScore, TaskResult
+from disproof_rua.utils import Tracer, public_value
 
 @pytest.mark.parametrize('invalid', [True, float('nan'), float('inf'), -1., 101., np.array([20.]), None])
 def test_score_schema_rejects_nonmeasurements(invalid):

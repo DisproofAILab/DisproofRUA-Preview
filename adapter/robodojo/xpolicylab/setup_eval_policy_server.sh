@@ -3,7 +3,7 @@ set -euo pipefail
 policy_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 xpl_root="$(cd "$policy_dir/../.." && pwd)"
 robodojo_root="$(dirname "$xpl_root")"
-export PYTHONPATH="${UNICRAFT_ROOT:?point to the pinned UniCraftV2 checkout}:$robodojo_root${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="${DISPROOF_RUA_ROOT:?point to the pinned DisproofRUA checkout}:$robodojo_root${PYTHONPATH:+:$PYTHONPATH}"
 export CUDA_VISIBLE_DEVICES="$7"
 if [[ "$8" = /* && -x "$8/bin/python" && ! -d "$8/conda-meta" ]]; then
     export PATH="$8/bin:$PATH"

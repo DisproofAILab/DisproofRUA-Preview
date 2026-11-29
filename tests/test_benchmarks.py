@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from unicraft.types import EpisodeEnded
+from disproof_rua.types import EpisodeEnded
 
 pytest.importorskip('libero.libero')
 

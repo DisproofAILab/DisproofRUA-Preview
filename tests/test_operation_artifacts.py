@@ -10,9 +10,9 @@ import warnings
 import numpy as np
 import pytest
 
-from unicraft.robot import artifacts
-from unicraft.types import Object, Pose, Region, Result
-from unicraft.utils import public_value
+from disproof_rua.robot import artifacts
+from disproof_rua.types import Object, Pose, Region, Result
+from disproof_rua.utils import public_value
 from test_camera import scene
 from test_grasp_proposals import robot_and_proposal
 
@@ -40,8 +40,8 @@ def test_public_operation_inputs_round_trip_without_losing_sdk_types(tmp_path, c
 def test_saved_values_load_in_an_independent_python_process(tmp_path, context):
     path = tmp_path / 'operation.json'
     artifacts.save_artifact(path, {'goal': Pose((.1, .2, .3), (0., 0., 0., 1.))})
-    program = '''from unicraft.robot import artifacts
-from unicraft.types import Pose
+    program = '''from disproof_rua.robot import artifacts
+from disproof_rua.types import Pose
 import sys
 artifacts._session_context=lambda: {'session':'/tmp/owned-session.sock','controls':0}
 data=artifacts.load_artifact(sys.argv[1])

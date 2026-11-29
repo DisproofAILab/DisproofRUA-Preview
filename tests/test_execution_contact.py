@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation
 
 from adapter.common.curobo_geometry import observed_boxes, occupancy_report, outside_contact, payload_geometry
 from adapter.common.motion_analysis import CuroboPlanner
-from unicraft.types import Pose, Region
+from disproof_rua.types import Pose, Region
 
 
 def region(position, extent, rotation=Rotation.identity()):
@@ -102,7 +102,7 @@ def test_load_spheres_cover_measured_oriented_box():
 
 
 def test_curobo_fk_cross_arm_collision_and_observed_contact(tmp_path):
-    python = os.environ.get('UNICRAFT_TEST_CUROBO_PYTHON')
+    python = os.environ.get('DISPROOF_RUA_TEST_CUROBO_PYTHON')
     if python is None:
         pytest.importorskip('curobo.kinematics', reason='Requires the shared CUDA planner environment')
         import torch

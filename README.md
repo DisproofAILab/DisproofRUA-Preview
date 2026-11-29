@@ -1,10 +1,12 @@
-# UniCraft V2
+# Disproof RUA
 
-UniCraft lets an Agent control robots through Python Skills shared across
+The current release is **DisproofRUA-Preview**.
+
+Disproof RUA lets an Agent control robots through Python Skills shared across
 benchmarks. Adapters translate Skills into native device Actions. The Harness
 runs the Agent and records each session.
 
-- [SDK and examples](src/unicraft/codex/template/AGENTS.md)
+- [SDK and examples](src/disproof_rua/codex/template/AGENTS.md)
 - [RoboDojo Sim Agent Track](adapter/robodojo/README.md)
 
 ## Install
@@ -56,7 +58,7 @@ Prepare a separate Python environment for the Agent.
 bash tools/setup_agent_python.sh /absolute/path/to/agent-env
 ```
 
-Put your runtime settings in `.unicraft/private.json` or outside the checkout.
+Put your runtime settings in `.disproof_rua/private.json` or outside the checkout.
 For example, use the following fields for Codex login and LIBERO-PRO:
 
 ```json
@@ -67,7 +69,7 @@ For example, use the following fields for Codex login and LIBERO-PRO:
   "reasoning_effort": "high",
   "runtime_python": "/absolute/path/to/simulator-env/bin/python",
   "agent_python": "/absolute/path/to/agent-env/bin/python",
-  "adapter_path": "/absolute/path/to/UniCraftV2/adapter/libero_pro/binding.py",
+  "adapter_path": "/absolute/path/to/DisproofRUA/adapter/libero_pro/binding.py",
   "adapter_config": {"root": "/absolute/path/to/LIBERO-PRO"}
 }
 ```
@@ -76,8 +78,8 @@ For API access, configure `base_url` and `api_key` instead of
 `codex_auth_file`. Keep credentials and runtime settings out of Git.
 
 ```bash
-/path/to/simulator-env/bin/python -m unicraft.runner /path/to/case.json \
-  --settings .unicraft/private.json --output /path/to/runs/new-attempt
+/path/to/simulator-env/bin/python -m disproof_rua.runner /path/to/case.json \
+  --settings .disproof_rua/private.json --output /path/to/runs/new-attempt
 ```
 
 Use a new output directory per run. The optional SSH launcher
@@ -90,7 +92,7 @@ you need a detailed private trace.
 Inside an active session, connect to the robot and cameras via the SDK.
 
 ```python
-from unicraft import connect
+from disproof_rua import connect
 
 connection = connect()
 observation = connection.cameras["scene"].observe(save_path="snapshots/start")
@@ -100,7 +102,7 @@ print(connection.robot.state)
 
 Robot state refreshes after control actions. Camera capture is explicit.
 For multi-view landmarks, see the
-[SceneMemory example](src/unicraft/codex/template/examples/measure_with_cameras.md).
+[SceneMemory example](src/disproof_rua/codex/template/examples/measure_with_cameras.md).
 Use `python -m tools.scene_audit JOURNAL OUTPUT_DIR` to inspect a saved journal.
 
 ## Optional model services
@@ -121,9 +123,9 @@ For motion planning, use the adapter's matching CUDA/cuRobo environment.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/unicraft/robot/`, `src/unicraft/camera/` | Shared state, Actions, Skills and geometry |
-| `src/unicraft/client.py` | Session SDK |
-| `src/unicraft/server.py`, `runner.py`, `codex/` | Device service, session lifecycle and model execution |
+| `src/disproof_rua/robot/`, `src/disproof_rua/camera/` | Shared state, Actions, Skills and geometry |
+| `src/disproof_rua/client.py` | Session SDK |
+| `src/disproof_rua/server.py`, `runner.py`, `codex/` | Device service, session lifecycle and model execution |
 | `adapter/` | Benchmark and hardware integration |
 
 Run the regression suite with `python -m pytest -q`. Type checking is available

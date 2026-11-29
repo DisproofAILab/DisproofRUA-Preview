@@ -14,13 +14,13 @@ import time
 
 import pytest
 
-from unicraft import runner as orchestration
-from unicraft.client import request
-from unicraft.codex import execute, isolation, tomllib
-from unicraft.runner import RunResult
-from unicraft.utils import public_value
-from unicraft.runner import configure_codex, prepare_session, run, export_public_package
-from unicraft.settings import RuntimeSettings, Settings
+from disproof_rua import runner as orchestration
+from disproof_rua.client import request
+from disproof_rua.codex import execute, isolation, tomllib
+from disproof_rua.runner import RunResult
+from disproof_rua.utils import public_value
+from disproof_rua.runner import configure_codex, prepare_session, run, export_public_package
+from disproof_rua.settings import RuntimeSettings, Settings
 from conftest import python_program
 
 
@@ -67,7 +67,7 @@ def test_native_prompt_and_rendered_agents_are_separate(tmp_path, case, settings
         assert filesystem[':root'] == 'read' and filesystem[':workspace_roots']['.'] == 'write'
         assert filesystem[':workspace_roots']['lib'] == 'read'
         shell = config['shell_environment_policy']['set']
-        assert shell['UNICRAFT_SOCKET'] == str(session.socket)
+        assert shell['DISPROOF_RUA_SOCKET'] == str(session.socket)
         assert shell['PYTHONPATH'] == str(session.output / 'lib')
         assert shell['PATH'].split(':')[0] == str(Path(settings.runtime_python).absolute().parent)
         assert session.python_runtime['executable'] == settings.runtime_python
@@ -76,15 +76,15 @@ def test_native_prompt_and_rendered_agents_are_separate(tmp_path, case, settings
         instructions = (session.output / 'AGENTS.md').read_text()
         assert '{session_dir}' not in instructions and '{source_dir}' not in instructions and '{device_api}' not in instructions
         assert str(session.output) not in instructions and 'connection.robot.pick(target)' in instructions
-        assert not (session.output / 'lib/unicraft/scene').exists()
+        assert not (session.output / 'lib/disproof_rua/scene').exists()
         assert 'connection.budget' in instructions and 'connection.finish()' in instructions
         assert 'model-declared' not in instructions
         assert '`SceneMemory`' in instructions and 'examples/measure_with_cameras.md' in instructions
-        assert 'from unicraft.camera import SceneMemory' not in instructions
+        assert 'from disproof_rua.camera import SceneMemory' not in instructions
         geometry_example = (session.output / 'examples/measure_with_cameras.md').read_text()
-        assert 'from unicraft.camera import SceneMemory' in geometry_example
+        assert 'from disproof_rua.camera import SceneMemory' in geometry_example
         assert 'expected_sequence=view["sequence"]' in geometry_example
-        assert str(files('unicraft')) not in instructions
+        assert str(files('disproof_rua')) not in instructions
         assert not (session.output / 'API.md').exists()
         assert 'test-secret' not in repr(session)
     finally:
@@ -97,7 +97,7 @@ def test_isolated_actor_public_files_do_not_inherit_private_install_modes(tmp_pa
     document = examples / 'measure_with_cameras.md'
     document.touch(mode=0o600)
     lib = tmp_path / 'lib'
-    sdk = lib / 'unicraft'
+    sdk = lib / 'disproof_rua'
     lib.mkdir(mode=0o700)
     sdk.mkdir(mode=0o700)
     module = sdk / '__init__.py'
@@ -124,7 +124,7 @@ def test_isolated_actor_refuses_dispatch_if_public_sdk_cannot_be_read(tmp_path, 
 
     def reject(command, **kwargs):
         assert kwargs['user'] == kwargs['group'] == 1234
-        assert 'import unicraft' in command[4] and 'Path("AGENTS.md").read_text()' in command[4]
+        assert 'import disproof_rua' in command[4] and 'Path("AGENTS.md").read_text()' in command[4]
         return subprocess.CompletedProcess(command, 1, stderr='public SDK inaccessible')
 
     monkeypatch.setattr(isolation.subprocess, 'run', reject)
@@ -142,16 +142,16 @@ def test_camera_memory_uses_saved_observations_from_the_frozen_sdk(tmp_path, cas
         def sdk(source, *, online=False):
             environment = dict(os.environ, PYTHONPATH=str(session.output / 'lib'), PYTHONDONTWRITEBYTECODE='1')
             if online:
-                environment['UNICRAFT_SOCKET'] = str(session.socket)
+                environment['DISPROOF_RUA_SOCKET'] = str(session.socket)
             else:
-                environment.pop('UNICRAFT_SOCKET', None)
+                environment.pop('DISPROOF_RUA_SOCKET', None)
             result = subprocess.run([session.python_runtime['executable'], '-c', source],
                                     cwd=session.output, env=environment, check=True, capture_output=True, text=True)
             return json.loads(result.stdout)
 
         with orchestration.start_server(session):
             first_view = sdk('''import json
-from unicraft import connect
+from disproof_rua import connect
 camera = connect().cameras['scene']
 first = camera.observe(save_path='snapshots/first')
 assert first.success and camera.observe(save_path='snapshots/latest').success
@@ -165,13 +165,13 @@ print(json.dumps({'path': first.value['observation'], 'sequence': first.value['s
         assert saved['frame']['world_from_camera'][3] == [0., 0., 0., 1.]
         assert (session.output / saved['files']['raw']).is_file()
         assert not (session.output / 'scene_memory').exists()  # Taking a photo does not update the journal.
-        sdk(f'''from unicraft.camera import SceneMemory
+        sdk(f'''from disproof_rua.camera import SceneMemory
 view = {first_view!r}
 SceneMemory('scene_memory').label(view['path'], {{'object': {{'landmark': (16, 16)}}}}, expected_sequence=view['sequence'])
 print('null')
 ''')
         reopened = sdk('''import json
-from unicraft.camera import SceneMemory
+from disproof_rua.camera import SceneMemory
 print(json.dumps(SceneMemory('scene_memory').get('object')))
 ''')
         assert reopened['landmarks']['landmark']['last_seen_sequence'] == 0
@@ -244,8 +244,8 @@ def test_private_agent_environment_is_rejected_before_model_execution(tmp_path, 
 
 
 def test_session_package_is_importable_and_excludes_private_modules(tmp_path):
-    package = export_public_package(Path(str(files('unicraft'))), tmp_path)
-    original = Path(str(files('unicraft')))
+    package = export_public_package(Path(str(files('disproof_rua'))), tmp_path)
+    original = Path(str(files('disproof_rua')))
     paths = list(package.rglob('*'))
     assert all(not path.is_symlink() for path in paths)
     assert all(path.suffix == '.py' for path in paths if path.is_file())
@@ -254,17 +254,17 @@ def test_session_package_is_importable_and_excludes_private_modules(tmp_path):
     for path in package.rglob('*.py'):
         assert path.read_bytes() == (original / path.relative_to(package)).read_bytes()
     code = '''import importlib.util, inspect, json
-from unicraft.types import Object, Pose, Result
-from unicraft import Connection
-from unicraft.robot import Robot
-from unicraft.camera import Camera, Observation, RegionMeasurement, SceneMemory
-from unicraft.camera.actions import CameraCapture
-from unicraft.robot import Grasping
-from unicraft.robot.actions import CartesianMotion
-from unicraft.robot import library as lib
+from disproof_rua.types import Object, Pose, Result
+from disproof_rua import Connection
+from disproof_rua.robot import Robot
+from disproof_rua.camera import Camera, Observation, RegionMeasurement, SceneMemory
+from disproof_rua.camera.actions import CameraCapture
+from disproof_rua.robot import Grasping
+from disproof_rua.robot.actions import CartesianMotion
+from disproof_rua.robot import library as lib
 assert lib.offset_pose(Pose((0, 0, 0), (0, 0, 0, 1)), dz=.1).position[2] == .1
 for name in ('adapter', 'adapters', 'benchmarks', 'harness', 'object', 'connection', 'server', 'runner', 'codex', 'settings', 'reviser', 'scene', 'world', 'remote_runtime', 'tracer'):
-    assert importlib.util.find_spec('unicraft.' + name) is None
+    assert importlib.util.find_spec('disproof_rua.' + name) is None
 print(json.dumps([inspect.getsourcefile(cls) for cls in (Pose, Result, Object, Connection, Robot, Camera, Grasping, Observation, RegionMeasurement, SceneMemory, CartesianMotion, CameraCapture)]))
 '''
     completed = subprocess.run([sys.executable, '-c', code], cwd=tmp_path, capture_output=True,
@@ -296,7 +296,7 @@ def test_action_budget_can_be_disabled_in_both_processes(settings):
 
 
 def test_native_instruction_binding_is_sealed_before_model_execution(tmp_path, case):
-    from unicraft.runner import native_instruction_case
+    from disproof_rua.runner import native_instruction_case
     frozen = {key: value for key, value in case.items() if key != 'instruction'}
     receipt = tmp_path / 'bindings/native-case.json'
     frozen['instruction_binding'] = {'mode': 'native_verbatim', 'receipt': str(receipt)}
@@ -313,7 +313,7 @@ def test_native_instruction_binding_is_sealed_before_model_execution(tmp_path, c
 
 
 def test_unbound_native_instruction_cannot_start_a_model(tmp_path, case, settings, monkeypatch):
-    from unicraft import runner
+    from disproof_rua import runner
     frozen = {key: value for key, value in case.items() if key != 'instruction'}
     frozen['instruction_binding'] = {'mode': 'native_verbatim', 'receipt': str(tmp_path / 'native.json')}
     session = runner.prepare_session(frozen, tmp_path / 'session', settings)
@@ -334,21 +334,21 @@ def test_run_archives_after_agent_exits_and_preserves_work(tmp_path, case, setti
         assert not (session.output / 'observations').exists()
         assert not (session.output / 'initial').exists()
         program = session.output / 'programs' / 'first.py'
-        assert not (session.output / 'lib/unicraft/adapters').exists()
+        assert not (session.output / 'lib/disproof_rua/adapters').exists()
         instructions = (session.output / 'AGENTS.md').read_text()
-        assert 'lib/unicraft/robot/skills/grasping.py' in instructions
-        assert 'lib/unicraft/camera/skills/observation.py' in instructions
+        assert 'lib/disproof_rua/robot/skills/grasping.py' in instructions
+        assert 'lib/disproof_rua/camera/skills/observation.py' in instructions
         assert "connection.cameras[name] for name in 'scene', 'wrist'" in instructions
         assert instructions.count('connection.cameras[name].observe') == 1
         assert 'connection.robot.observe' not in instructions
-        assert str(files('unicraft')) not in instructions
-        program.write_text('''from unicraft import connect
+        assert str(files('disproof_rua')) not in instructions
+        program.write_text('''from disproof_rua import connect
 connection = connect()
 import inspect
 from pathlib import Path
-from unicraft.types import Pose
-from unicraft import Connection
-from unicraft.robot import Grasping
+from disproof_rua.types import Pose
+from disproof_rua import Connection
+from disproof_rua.robot import Grasping
 assert isinstance(connection, Connection) and isinstance(connection.robot, Grasping)
 assert isinstance(connection.robot.pose, Pose)
 for cls in (Pose, Connection, Grasping):
@@ -409,10 +409,10 @@ def test_five_sessions_have_independent_runtime_and_relay(tmp_path, case, settin
     def agent(session):
         sockets.append(session.socket)
         config = tomllib.loads((session.home / 'config.toml').read_text())
-        urls.append(config['model_providers']['unicraft']['base_url'])
+        urls.append(config['model_providers']['disproof_rua']['base_url'])
         opening = int(session.output.name) / 10
         program = session.output / 'programs/program.py'
-        program.write_text(f'from unicraft import connect; connection = connect(); connection.robot.set_gripper({opening})')
+        program.write_text(f'from disproof_rua import connect; connection = connect(); connection.robot.set_gripper({opening})')
         barrier.wait()
         response = python_program(session.socket, session.output, program.read_text())
         assert response.returncode == 0, response.stderr
@@ -483,12 +483,12 @@ def test_host_interrupts_terminal_episode_without_waiting_for_model_final(tmp_pa
     binary.write_text(f'#!{sys.executable}\nREASON = {reason!r}\n' + '''import json, os, sys
 from pathlib import Path
 import tomllib
-from unicraft.client import request as runtime_request
-from unicraft import connect
+from disproof_rua.client import request as runtime_request
+from disproof_rua import connect
 root = Path.cwd()
 config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())
-socket = Path(config['shell_environment_policy']['set']['UNICRAFT_SOCKET'])
-os.environ['UNICRAFT_SOCKET'] = str(socket)
+socket = Path(config['shell_environment_policy']['set']['DISPROOF_RUA_SOCKET'])
+os.environ['DISPROOF_RUA_SOCKET'] = str(socket)
 for line in sys.stdin:
     msg = json.loads(line)
     with (root / 'submitted.jsonl').open('a') as log: log.write(line)
@@ -545,12 +545,12 @@ def test_model_failure_recovery_is_bounded_and_preserves_the_episode(
     binary.write_text(f'#!{sys.executable}\nmessage = {message!r}\nrepeated = {repeated!r}\n' + '''import json, os, sys
 from pathlib import Path
 import tomllib
-from unicraft.client import request as runtime_request
-from unicraft import connect
+from disproof_rua.client import request as runtime_request
+from disproof_rua import connect
 root = Path.cwd()
 config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())
-socket = Path(config['shell_environment_policy']['set']['UNICRAFT_SOCKET'])
-os.environ['UNICRAFT_SOCKET'] = str(socket)
+socket = Path(config['shell_environment_policy']['set']['DISPROOF_RUA_SOCKET'])
+os.environ['DISPROOF_RUA_SOCKET'] = str(socket)
 turns = 0
 for line in sys.stdin:
     msg = json.loads(line)
@@ -569,7 +569,7 @@ for line in sys.stdin:
         else:
             program = root / f'programs/move_{turns}.py'
             opening = .1 * turns if repeated == 'intermittent' else .5
-            program.write_text(f'from unicraft import connect; connection = connect(); connection.robot.set_gripper({opening})')
+            program.write_text(f'from disproof_rua import connect; connection = connect(); connection.robot.set_gripper({opening})')
             connection = connect()
             connection.robot.set_gripper(opening)
             response = runtime_request(socket, 'state')
@@ -619,12 +619,12 @@ def test_case_deadline_stops_processes_and_preserves_partial_history(
     binary.write_text(f'#!{sys.executable}\nmode = {mode!r}\n' + '''import json, os, sys, time, threading
 from pathlib import Path
 import tomllib
-from unicraft.client import request
-from unicraft import connect
+from disproof_rua.client import request
+from disproof_rua import connect
 root = Path.cwd()
 config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())
-socket = Path(config['shell_environment_policy']['set']['UNICRAFT_SOCKET'])
-os.environ['UNICRAFT_SOCKET'] = str(socket)
+socket = Path(config['shell_environment_policy']['set']['DISPROOF_RUA_SOCKET'])
+os.environ['DISPROOF_RUA_SOCKET'] = str(socket)
 for line in sys.stdin:
     msg = json.loads(line)
     if 'id' not in msg: continue
@@ -710,8 +710,8 @@ def test_older_results_keep_missing_metrics_unknown(case):
 
 
 def test_server_and_public_package_are_frozen_before_launch(tmp_path, case, settings, monkeypatch):
-    source = tmp_path / 'editable' / 'unicraft'
-    shutil.copytree(Path(str(files('unicraft'))), source, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    source = tmp_path / 'editable' / 'disproof_rua'
+    shutil.copytree(Path(str(files('disproof_rua'))), source, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     monkeypatch.setattr(orchestration, 'files', lambda name: source)
     session = prepare_session(case, tmp_path / 'frozen', settings)
     try:
@@ -719,12 +719,12 @@ def test_server_and_public_package_are_frozen_before_launch(tmp_path, case, sett
         (source / 'server.py').write_text('raise RuntimeError("edited server must not load")\n')
         (source / 'types.py').write_text('raise RuntimeError("edited types must not load")\n')
         assert session.source_sha256
-        assert (session.source / 'types.py').read_bytes() == (session.output / 'lib/unicraft/types.py').read_bytes()
+        assert (session.source / 'types.py').read_bytes() == (session.output / 'lib/disproof_rua/types.py').read_bytes()
         with orchestration.start_server(session):
             state = request(session.socket, 'state')
             assert state['robot']['state']['effectors']['arm']['gripper']['opening'] == 1.
-            assert state['api']['robot']['sources']['Grasping'] == 'unicraft/robot/skills/grasping.py'
-            response = python_program(session.socket, session.output, 'from unicraft import connect; connect()')
+            assert state['api']['robot']['sources']['Grasping'] == 'disproof_rua/robot/skills/grasping.py'
+            response = python_program(session.socket, session.output, 'from disproof_rua import connect; connect()')
             assert response.returncode == 0, response.stderr
     finally:
         session.close()
@@ -782,7 +782,7 @@ def test_private_adapter_helpers_are_frozen_without_actor_export(tmp_path, case,
                     'common/__init__.py', 'common/helper.py'} if nested else {'__init__.py', 'helper.py', 'device.py'}
         assert set(session.adapter_package_sha256) == expected
         result = subprocess.run([sys.executable, '-c', 'import sys; from pathlib import Path; '
-                                'from unicraft.server import load_adapter; '
+                                'from disproof_rua.server import load_adapter; '
                                 'print(load_adapter(Path(sys.argv[1])).open_adapter({}))',
                                 str(session.home / 'external_adapter.py')], cwd=session.output,
                                 env=session.server_env, capture_output=True, text=True, check=True)

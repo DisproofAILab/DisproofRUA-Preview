@@ -1,4 +1,4 @@
-policy_name: UniCraft
+policy_name: DisproofRUA
 protocol: ws
 host: localhost
 port: null
@@ -12,8 +12,8 @@ gpu_id: null
 eval_batch: false
 
 # Policy-host configuration. Do not put credentials in this file.
-unicraft_settings: null
-unicraft_output: null
+disproof_rua_settings: null
+disproof_rua_output: null
 x5_urdf: null
 x5_mounts: null
 fixed_fixture: null

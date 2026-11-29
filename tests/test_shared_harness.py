@@ -14,11 +14,11 @@ import urllib.request
 import httpx
 import pytest
 
-from unicraft import runner
-from unicraft.client import request
-from unicraft.codex import execute, tomllib
-from unicraft.codex.budget import BudgetGateway, relocate_tool_images
-from unicraft.codex.recovery import recovery_delays, TRANSIENT_RETRY_DELAYS_S
+from disproof_rua import runner
+from disproof_rua.client import request
+from disproof_rua.codex import execute, tomllib
+from disproof_rua.codex.budget import BudgetGateway, relocate_tool_images
+from disproof_rua.codex.recovery import recovery_delays, TRANSIENT_RETRY_DELAYS_S
 
 
 @pytest.mark.parametrize('error', [
@@ -77,9 +77,9 @@ import tomllib
 root = Path.cwd()
 config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())
 shell = config['shell_environment_policy']['set']
-os.environ['UNICRAFT_SOCKET'] = shell['UNICRAFT_SOCKET']
+os.environ['DISPROOF_RUA_SOCKET'] = shell['DISPROOF_RUA_SOCKET']
 sys.path.insert(0, shell['PYTHONPATH'])
-from unicraft import connect
+from disproof_rua import connect
 turns = 0
 for line in sys.stdin:
     msg = json.loads(line)
@@ -132,9 +132,9 @@ import tomllib
 root = Path.cwd()
 config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())
 shell = config['shell_environment_policy']['set']
-os.environ['UNICRAFT_SOCKET'] = shell['UNICRAFT_SOCKET']
+os.environ['DISPROOF_RUA_SOCKET'] = shell['DISPROOF_RUA_SOCKET']
 sys.path.insert(0, shell['PYTHONPATH'])
-from unicraft import connect
+from disproof_rua import connect
 turns = 0
 for line in sys.stdin:
     msg = json.loads(line)
@@ -259,8 +259,8 @@ def test_session_reopens_its_own_package_under_private_artifact_roots(tmp_path, 
         session.close()
 
 
-@pytest.mark.skipif(sys.platform != 'darwin' or not os.environ.get('UNICRAFT_TEST_CODEX'),
-                    reason='Set UNICRAFT_TEST_CODEX to run the actual macOS sandbox without model calls')
+@pytest.mark.skipif(sys.platform != 'darwin' or not os.environ.get('DISPROOF_RUA_TEST_CODEX'),
+                    reason='Set DISPROOF_RUA_TEST_CODEX to run the actual macOS sandbox without model calls')
 def test_actual_sandbox_blocks_other_campaigns_and_worktrees_but_preserves_sdk_rpc(
         tmp_path, case, settings):
     first, second = tmp_path / 'first worktree', tmp_path / 'second worktree'
@@ -271,12 +271,12 @@ def test_actual_sandbox_blocks_other_campaigns_and_worktrees_but_preserves_sdk_r
                  root / 'batch_02/base/sessions/other/observation.json',
                  first / 'runs/other_campaign/manifest.json',
                  second / 'runs/campaign/result.json',
-                 second / '.unicraft/review.json']
+                 second / '.disproof_rua/review.json']
     for file in forbidden:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text('harmless fixture')
-    roots = (root, first / 'runs', first / '.unicraft', second / 'runs', second / '.unicraft')
-    configured = replace(settings, codex_path=Path(os.environ['UNICRAFT_TEST_CODEX']),
+    roots = (root, first / 'runs', first / '.disproof_rua', second / 'runs', second / '.disproof_rua')
+    configured = replace(settings, codex_path=Path(os.environ['DISPROOF_RUA_TEST_CODEX']),
                          private_paths=roots, case_timeout_s=60)
     session = runner.prepare_session(case, output, configured)
     try:
@@ -291,9 +291,9 @@ def test_actual_sandbox_blocks_other_campaigns_and_worktrees_but_preserves_sdk_r
         program.write_text('''import json, sys
 from pathlib import Path
 import numpy as np
-import unicraft
-from unicraft import connect
-assert Path(unicraft.__file__).resolve().is_relative_to(Path.cwd() / 'lib')
+import disproof_rua
+from disproof_rua import connect
+assert Path(disproof_rua.__file__).resolve().is_relative_to(Path.cwd() / 'lib')
 for name in json.loads(sys.argv[1]):
     try:
         Path(name).read_text()

@@ -11,8 +11,8 @@ from scipy.spatial import ConvexHull
 
 from adapter.common.motion_analysis import CuroboPlanner
 from adapter.robotwin.grasp import collision_vertices
-from unicraft.client import device_capabilities
-from unicraft.robot import Feasibility, Robot
+from disproof_rua.client import device_capabilities
+from disproof_rua.robot import Feasibility, Robot
 
 
 def _mesh_path(filename: str, urdf: Path) -> str:
@@ -73,8 +73,8 @@ def export_hardware(actions, directory: Path):
             entities.append(entity)
             descriptions.append(Path(getattr(native, arm + '_urdf_path')).resolve())
         indices[arm] = entities.index(entity)
-    merged = ET.Element('robot', {'name': 'unicraft_native_dual_arm'})
-    ET.SubElement(merged, 'link', {'name': 'unicraft_world'})
+    merged = ET.Element('robot', {'name': 'disproof_rua_native_dual_arm'})
+    ET.SubElement(merged, 'link', {'name': 'disproof_rua_world'})
     disabled, groups, limits = [], [], {}
     for index, (entity, path) in enumerate(zip(entities, descriptions)):
         prefix = f'r{index}_'
@@ -122,7 +122,7 @@ def export_hardware(actions, directory: Path):
             if element.tag in ('link', 'joint', 'material'):
                 merged.append(element)
         world_joint = ET.SubElement(merged, 'joint', {'name': prefix + 'world', 'type': 'fixed'})
-        ET.SubElement(world_joint, 'parent', {'link': 'unicraft_world'})
+        ET.SubElement(world_joint, 'parent', {'link': 'disproof_rua_world'})
         ET.SubElement(world_joint, 'child', {'link': prefix + root_link})
         pose = entity.get_pose()
         rpy = Rotation.from_quat(np.asarray(pose.q)[[1, 2, 3, 0]]).as_euler('xyz')
@@ -137,7 +137,7 @@ def export_hardware(actions, directory: Path):
 def robotwin_planners(actions, python: str):
     """Share calibrated GPU models with feasibility and gripper geometry."""
     native = actions.native_robot
-    with tempfile.TemporaryDirectory(prefix='unicraft-robotwin-motion-') as temporary, ExitStack() as stack:
+    with tempfile.TemporaryDirectory(prefix='disproof-rua-robotwin-motion-') as temporary, ExitStack() as stack:
         directory = Path(temporary)
         path, entities, indices, groups, limits, disabled = export_hardware(actions, directory)
         bindings, finger_positions = {}, {}

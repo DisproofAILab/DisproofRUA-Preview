@@ -10,8 +10,8 @@ import urllib.request
 import httpx
 import pytest
 
-from unicraft.codex.budget import BudgetExceeded, BudgetGateway
-from unicraft.utils import Tracer
+from disproof_rua.codex.budget import BudgetExceeded, BudgetGateway
+from disproof_rua.utils import Tracer
 
 
 def records(trace, kind):

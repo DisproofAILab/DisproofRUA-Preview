@@ -24,7 +24,7 @@ coverage.xml
 # Environment
 .env
 .env.*
-.unicraft/
+.disproof_rua/
 
 # OS
 .DS_Store

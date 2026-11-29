@@ -6,13 +6,13 @@ import hashlib
 import httpx
 import numpy as np
 
-from unicraft.camera import Camera
-from unicraft.camera.actions import CameraCapture, ImageSegmentation, SurfaceReconstruction
-from unicraft.camera.reconstruction import select_surface, validated_surfaces
-from unicraft.camera.skills.measurement import ReconstructedRegion
-from unicraft.camera.skills.segmentation import PromptedSegmentation
-from unicraft.client import decode, device_capabilities, encode
-from unicraft.types import AdapterSetup, CameraFrame, OperationStopped, action_interfaces
+from disproof_rua.camera import Camera
+from disproof_rua.camera.actions import CameraCapture, ImageSegmentation, SurfaceReconstruction
+from disproof_rua.camera.reconstruction import select_surface, validated_surfaces
+from disproof_rua.camera.skills.measurement import ReconstructedRegion
+from disproof_rua.camera.skills.segmentation import PromptedSegmentation
+from disproof_rua.client import decode, device_capabilities, encode
+from disproof_rua.types import AdapterSetup, CameraFrame, OperationStopped, action_interfaces
 
 
 def image_request(endpoint: str, arguments: dict) -> dict:

@@ -14,7 +14,7 @@ import torch
 from graspgenx.grasp_server import GraspGenXSampler, load_grasp_gen_model
 from graspgenx.utils.checkpoint_io import load_model_cfg
 
-from unicraft.client import decode, encode
+from disproof_rua.client import decode, encode
 
 
 class GraspModel:

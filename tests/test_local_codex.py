@@ -9,10 +9,10 @@ import sys
 import httpx
 import pytest
 
-from unicraft import runner
-from unicraft.codex.execute import error_message, local_chatgpt_tokens
-from unicraft.codex.budget import BudgetGateway
-from unicraft.utils import Tracer
+from disproof_rua import runner
+from disproof_rua.codex.execute import error_message, local_chatgpt_tokens
+from disproof_rua.codex.budget import BudgetGateway
+from disproof_rua.utils import Tracer
 
 
 @pytest.mark.parametrize('failure', [False, True])

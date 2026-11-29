@@ -5,11 +5,11 @@ from dataclasses import replace
 import pytest
 
 from devices import make_episode, TaskDouble
-from unicraft.types import OperationStopped, Pose, Object, Region
-from unicraft.camera import Camera
-from unicraft.robot import Robot
-from unicraft.camera import library as camera_library
-from unicraft.utils import public_value
+from disproof_rua.types import OperationStopped, Pose, Object, Region
+from disproof_rua.camera import Camera
+from disproof_rua.robot import Robot
+from disproof_rua.camera import library as camera_library
+from disproof_rua.utils import public_value
 from test_session import attached
 
 

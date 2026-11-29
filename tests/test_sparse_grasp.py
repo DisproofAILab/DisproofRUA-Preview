@@ -5,8 +5,8 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from devices import ActionsDouble, DeviceRobot
-from unicraft.robot.actions import MotionAnalysis
-from unicraft.types import GripperState, Pose, Result
+from disproof_rua.robot.actions import MotionAnalysis
+from disproof_rua.types import GripperState, Pose, Result
 
 
 class PlannedGripper(ActionsDouble, MotionAnalysis):

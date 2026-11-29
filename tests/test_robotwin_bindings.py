@@ -12,8 +12,8 @@ from adapter.common.grasp_model import with_grasp_model
 from adapter.robotwin.grasp import collision_vertices, hardware_signature
 from adapter.robotwin.motion import export_hardware, _native_collisions
 from adapter.robotwin.binding import RoboTwinRobotActions
-from unicraft.robot import GraspProposals
-from unicraft.types import AdapterSetup, GripperState, RobotSpec
+from disproof_rua.robot import GraspProposals
+from disproof_rua.types import AdapterSetup, GripperState, RobotSpec
 from devices import ActionsDouble, DeviceRobot
 from test_grasp_proposals import ModelDevice
 
@@ -88,7 +88,7 @@ def test_dual_articulation_export_keeps_names_and_world_poses_separate(tmp_path)
     assert groups == [['r0_slide'], ['r1_slide']]
     assert limits == {'r0_slide': [-1., 1.], 'r1_slide': [-1., 1.]}
     assert {link.attrib['name'] for link in tree.findall('link')} == {
-        'unicraft_world', 'r0_base', 'r0_tool', 'r1_base', 'r1_tool'}
+        'disproof_rua_world', 'r0_base', 'r0_tool', 'r1_base', 'r1_tool'}
     assert tree.find("joint[@name='r0_world']/origin").attrib['xyz'] == '-0.4 -0.6 0.75'
     assert tree.find("joint[@name='r1_world']/origin").attrib['xyz'] == '0.4 -0.6 0.75'
     assert disabled == [['r0_base', 'r0_tool'], ['r1_base', 'r1_tool']]
